@@ -787,6 +787,14 @@
    "mono": false,
    "src": "https://raw.githubusercontent.com/techjarves/Mobile-Harness/main/assets/readme/logo.svg",
    "tone": null
+  },
+  "gh-0sec-labs-0security": {
+   "logo": null,
+   "checked": 1796651019649,
+   "file": "gh-0sec-labs-0security.svg",
+   "mono": false,
+   "src": "https://0.security/favicon.svg?v=20261020",
+   "tone": null
   }
  }
 }
