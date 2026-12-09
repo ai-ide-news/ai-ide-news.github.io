@@ -787,6 +787,7 @@
 {"slug":"0.2026.02.04.08.20","id":"cask:warp@0.2026.02.04.08.20","kind":"release","version":"v0.2026.02.04.08.20","title":"Warp v0.2026.02.04.08.20","url":"https://www.warp.dev","date":"2026-02-06T19:52:51Z","summary":"Warp 0.2026.02.04.08.20 for macOS, published to Homebrew as the warp cask.","html":""}
 ],
 "claude-desktop": [
+{"slug":"18.57950.2","id":"cask:claude@18.57950.2","kind":"release","version":"v18.57950.2","title":"Claude Desktop v18.57950.2","url":"https://claude.com/download","date":"2026-12-09T23:24:43.276Z","summary":"Claude Desktop 18.57950.2 for macOS, published to Homebrew as the claude cask.","html":""},
 {"slug":"18.57950.1","id":"cask:claude@18.57950.1","kind":"release","version":"v18.57950.1","title":"Claude Desktop v18.57950.1","url":"https://claude.com/download","date":"2026-12-08T23:28:09Z","summary":"Claude Desktop 18.57950.1 for macOS, published to Homebrew as the claude cask.","html":""},
 {"slug":"18.35363.2","id":"cask:claude@18.35363.2","kind":"release","version":"v18.35363.2","title":"Claude Desktop v18.35363.2","url":"https://claude.com/download","date":"2026-12-04T22:14:59.918Z","summary":"Claude Desktop 18.35363.2 for macOS, published to Homebrew as the claude cask.","html":""},
 {"slug":"18.35363.0","id":"cask:claude@18.35363.0","kind":"release","version":"v18.35363.0","title":"Claude Desktop v18.35363.0","url":"https://claude.com/download","date":"2026-12-03T20:07:38Z","summary":"Claude Desktop 18.35363.0 for macOS, published to Homebrew as the claude cask.","html":""},
