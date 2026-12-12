@@ -795,6 +795,14 @@
    "mono": false,
    "src": "https://0.security/favicon.svg?v=20261020",
    "tone": null
+  },
+  "gh-github-copilotforxcode": {
+   "logo": null,
+   "checked": 1797087478719,
+   "file": "gh-github-copilotforxcode.svg",
+   "mono": true,
+   "src": "lobehub:githubcopilot",
+   "tone": null
   }
  }
 }
