@@ -262,9 +262,11 @@ async function scrapeIndex(f) {
   const posts = [...html.matchAll(f.scrape)].slice(0, 15).map(({ groups: g }) => ({
     title: g.title ? toText(g.title) : `${f.title} — ${g.date.trim()}`,
     url: f.anchor ? `${f.url}#${g.url}` : new URL(g.url, f.url).href, date: day(g.date.trim()), categories: [],
+    // Some indexes already carry each entry's text (e.g. a Markdown changelog); skip fetching the page for those.
+    ...(g.content?.trim() ? { content: g.content.trim() } : {}),
   }));
-  if (f.anchor) return posts.map((p) => ({ ...p, content: '' }));
-  await Promise.all(posts.map(async (p) => {
+  if (f.anchor) return posts.map((p) => ({ ...p, content: p.content || '' }));
+  await Promise.all(posts.filter((p) => !p.content).map(async (p) => {
     const page = await get(p.url).catch(() => '');
     const desc = page.match(/<meta (?:name|property)="(?:og:)?description" content="([^"]*)"/)?.[1] || '';
     p.content = desc.replace(/\.$/, '') === p.title ? '' : desc;

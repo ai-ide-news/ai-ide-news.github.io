@@ -284,6 +284,16 @@ export const PRICING = {
       { name: 'Enterprise', price: null },
     ],
   },
+  codz: {
+    url: 'https://codz.com/pricing',
+    plans: [
+      { name: 'Free', price: 0, note: 'Local agents on macOS · last 7 days of usage · no Codz account required' },
+      { name: 'Pro', price: 20, note: '24,000 Cloud credits/mo · Codz Remote · REST API & hosted MCP', since: '2026-10' },
+      { name: 'Max', price: 200, note: '250,000 Cloud credits/mo', since: '2026-10' },
+      { name: 'Teams', price: 20, seat: true, from: true, note: 'Pro $20 or Max $200 per seat · up to 100 seats', since: '2026-10' },
+      { name: 'Enterprise', price: null },
+    ],
+  },
 };
 
 // Resolve a tool's plans (following `same` links); unknown tools default to free & open source.

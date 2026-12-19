@@ -218,7 +218,7 @@ function navGroups(root, active) {
       trending.length && ['Trending', `${root}#trending`, 'Rising on GitHub', ''],
       news.length && ['News', `${root}news/`, 'Only the important stories', 'news'],
       ['Community', `${root}#discussions`, 'Hacker News threads', ''],
-      RESETS.length && ['Limit resets', `${root}resets/`, 'Codex, Claude, Antigravity and GLM refills', 'resets'],
+      RESETS.length && ['Limit resets', `${root}resets/`, 'Codex, Claude, Grok, Antigravity & GLM refills', 'resets'],
       ['My feed', `${root}my-feed/`, 'Your own pick of sources', 'myfeed'],
     ]],
     ['Tools', 'Pick your setup', [
@@ -1307,7 +1307,10 @@ function contactPage() {
 
 // Coding-plan limit resets: how long since the last one, and every one on record.
 const RESETS = Object.entries(RESET_SOURCES)
-  .map(([key, src]) => ({ key, ...src, events: snap.resets?.[key] || [], stats: resetStats(snap.resets?.[key] || [], NOW) }))
+  .map(([key, src]) => {
+    const iconT = byId[src.toolId] || (src.iconId ? LAB_ICONS.find((l) => l.id === src.iconId) : null);
+    return { key, ...src, iconT, events: snap.resets?.[key] || [], stats: resetStats(snap.resets?.[key] || [], NOW) };
+  })
   .filter((p) => p.events.length);
 const RESETS_ALL = RESETS.flatMap((p) => p.events.map((e) => ({ ...e, product: p }))).sort((a, b) => b.date.localeCompare(a.date));
 
@@ -1319,10 +1322,13 @@ const resetLink = (e, label) => (e.url ? `<a href="${esc(e.url)}" target="_blank
 function resetCard(p, root) {
   const { stats, stats: { last, lastRegular } } = p;
   const days = Math.floor(Math.max(0, NOW - Date.parse(last.date)) / DAY);
-  const t = byId[p.toolId] || (p.key === 'glm' ? LAB_ICONS.find((l) => l.id === 'lab-z-ai') : null);
-  const href = byId[p.toolId] ? `${root}tools/${t.id}/` : 'https://z.ai/subscribe';
+  const t = p.iconT;
+  const internal = !!(p.toolId && byId[p.toolId]);
+  const href = internal ? `${root}tools/${t.id}/` : p.href;
+  const label = `${t ? icon(t, root, 'sm') : ''}${esc(p.name)}`;
+  const heading = href ? `<a href="${esc(href)}"${internal ? '' : ' target="_blank" rel="noopener"'}>${label}</a>` : label;
   return `<article class="rs-card" style="--c:${t?.color || 'var(--accent)'}">
-  <h2>${t ? `<a href="${href}">${icon(t, root, 'sm')}${esc(p.name)}</a>` : esc(p.name)}</h2>
+  <h2>${heading}</h2>
   <p class="rs-days" data-since="${esc(last.date)}"><b>${days}</b> <span>${days === 1 ? 'day' : 'days'} since the last reset</span></p>
   <p class="rs-last">${resetLink(last, `${resetKind(last)} reset on ${fmtDate(last.date)}`)}${last.banked && lastRegular ? `<br>Last regular reset: ${resetLink(lastRegular, fmtDate(lastRegular.date))}` : ''}</p>
   <dl class="stats rs-stats">
@@ -1337,7 +1343,7 @@ function resetCard(p, root) {
 function resetRow(e) {
   const scope = resetScope(e);
   const until = e.usableUntil ? `${NOW > Date.parse(e.usableUntil) ? 'Expired' : 'Apply by'} ${fmtDate(e.usableUntil)}` : '';
-  return `<li data-product="${e.product.key}" data-banked="${e.banked ? 1 : 0}" style="--c:${byId[e.product.toolId]?.color || 'var(--accent)'}">
+  return `<li data-product="${e.product.key}" data-banked="${e.banked ? 1 : 0}" style="--c:${e.product.iconT?.color || 'var(--accent)'}">
   <span class="rs-date">${fmtDate(e.date)}</span>
   <div class="rs-body">
     <p class="rs-tags"><b>${esc(e.product.name)}</b><span${e.banked ? ' class="on"' : ''}>${resetKind(e)}</span>${scope ? `<span>${esc(scope)}</span>` : ''}${until ? `<span>${until}</span>` : ''}</p>
@@ -1378,7 +1384,7 @@ function resetsPage() {
 <section class="wrap hero hero-sm">
   <p class="eyebrow">Usage limits</p>
   <h1>AI coding plan <em>limit resets</em></h1>
-  <p class="lede">Track Codex, Claude Code, Google Antigravity and GLM Coding Plan usage refills after incidents, launches and milestones. See how long it has been since the last one, and every reset on record.</p>
+  <p class="lede">Track Codex, Claude Code, Grok, Google Antigravity and GLM Coding Plan usage refills after incidents, launches and milestones. See how long it has been since the last one, and every reset on record.</p>
 </section>
 <section class="wrap section"><div class="rs-cards">${RESETS.map((p) => resetCard(p, root)).join('')}</div></section>
 ${deepseekPricingClock(root)}
@@ -1405,10 +1411,10 @@ ${banner()}
   const lastLine = RESETS.map((p) => `${p.name} ${fmtDate(p.stats.last.date)}`).join(', ');
   return layout({
     root, path: 'resets/', active: 'resets',
-    title: `Codex, Claude, Antigravity & GLM Limit Resets | ${SITE_NAME}`,
-    description: `When Codex, Claude Code, Antigravity and GLM usage limits were last reset (${lastLine}), with days since, average gaps and every announcement.`,
+    title: `Codex, Claude, Grok, Antigravity & GLM Limit Resets | ${SITE_NAME}`,
+    description: `When Codex, Claude Code, Grok, Antigravity and GLM usage limits were last reset (${lastLine}), with days since, average gaps and every announcement.`,
     og: { kicker: 'Limit resets', title: 'AI coding plan limit resets', sub: 'Days since the last reset, and every one on record', stats: RESETS.map((p) => [`${p.name} resets`, String(p.stats.count)]) },
-    jsonld: { '@type': 'ItemList', name: 'Codex, Claude Code, Antigravity and GLM limit resets', itemListElement: RESETS_ALL.filter((e) => e.url).slice(0, 30).map((e, i) => ({ '@type': 'ListItem', position: i + 1, name: `${e.product.name} limit reset, ${fmtDate(e.date)}`, url: e.url })) },
+    jsonld: { '@type': 'ItemList', name: 'Codex, Claude Code, Grok, Antigravity and GLM limit resets', itemListElement: RESETS_ALL.filter((e) => e.url).slice(0, 30).map((e, i) => ({ '@type': 'ListItem', position: i + 1, name: `${e.product.name} limit reset, ${fmtDate(e.date)}`, url: e.url })) },
     body,
   });
 }
@@ -2776,8 +2782,8 @@ ${banner()}
   <p class="muted small section-note">Prices checked ${fmtDate(PRICING_CHECKED + 'T00:00:00Z')} from each vendor's official pricing page; monthly billing in USD before tax. Vendors change plans often — always confirm on the official page before you subscribe.</p>
 </section>
 ${oss.length ? `<section class="wrap section">
-  <div class="section-head"><div><p class="eyebrow">Open source</p><h2>Free trending tools</h2></div><p class="muted small section-note">These auto-discovered projects are free and open source — you only pay your model provider (or nothing, with local models).</p></div>
-  <ul class="oss-list">${oss.map((t) => `<li><a href="${root}tools/${t.id}/" style="--c:${t.color}">${icon(t, root, 'sm')}<span>${esc(t.name)}</span><span class="pbadge free">Free</span></a></li>`).join('')}</ul>
+  <div class="section-head"><div><p class="eyebrow">Open source</p><h2>Free trending tools</h2></div><p class="muted small section-note">These auto-discovered projects are free and open source — you only pay your model provider (or nothing, with local models). PickOpenSource is a directory of self-hostable open-source software.</p></div>
+  <ul class="oss-list">${oss.map((t) => `<li><a href="${root}tools/${t.id}/" style="--c:${t.color}">${icon(t, root, 'sm')}<span>${esc(t.name)}</span><span class="pbadge free">Free</span></a></li>`).join('')}<li><a href="https://pickopensource.com" target="_blank" rel="noopener" style="--c:#111827" title="PickOpenSource — directory of self-hostable open-source software"><span class="ticon ticon-sm has-logo" style="--c:#111827" aria-hidden="true"><img src="${root}pickopensource.png" alt="" loading="lazy" decoding="async" width="40" height="40"><b>P</b></span><span>PickOpenSource</span><span class="pbadge">Directory</span></a></li></ul>
 </section>` : ''}`;
   return layout({
     root, path: 'compare/', active: 'compare',
@@ -2953,7 +2959,7 @@ await out('search.json', JSON.stringify({ generatedAt: snap.generatedAt, items: 
   ...Object.entries(TOOL_TOPICS).filter(([category]) => tools.some((t) => t.category === category)).map(([category, topic]) => ({ t: 'page', n: topic.title, s: topic.description, u: topicPath(category), k: 'coding tools release notes changelog latest versions' })),
   { t: 'page', n: 'Compare plans & pricing', s: 'Free tiers, seats and budgets side by side', u: 'compare/', k: 'pricing plans cost free budget seats' },
   ...(news.length ? [{ t: 'page', n: 'News', s: 'Only the important stories', u: 'news/', k: 'headlines stories' }] : []),
-  ...(RESETS.length ? [{ t: 'page', n: 'Limit resets', s: 'Days since the last Codex, Claude Code, Antigravity and GLM reset', u: 'resets/', k: 'usage rate limits reset refill banked weekly codex claude code antigravity gemini glm zcode' }] : []),
+  ...(RESETS.length ? [{ t: 'page', n: 'Limit resets', s: 'Days since the last Codex, Claude Code, Grok, Antigravity and GLM reset', u: 'resets/', k: 'usage rate limits reset refill banked weekly codex claude code grok xai antigravity gemini glm zcode' }] : []),
   { t: 'page', n: 'My feed', s: 'Follow any source: RSS, YouTube, Reddit, Instagram…', u: 'my-feed/', k: 'custom personal follow subscribe rss instagram youtube reddit bluesky mastodon' },
   ...(models.length ? [
     { t: 'page', n: 'Models', s: `${models.length} models, benchmarks, leaderboard, showdown`, u: 'models/', k: 'llm benchmarks leaderboard showdown pricing context' },

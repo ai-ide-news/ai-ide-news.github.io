@@ -41,6 +41,22 @@ const ACRONYMS = new Set(['ai', 'mcp', 'cli', 'ide', 'ui', 'llm', 'sdk', 'api', 
 const pretty = (r) => ECOSYSTEM.names[r.full_name.toLowerCase()]
   || (/[A-Z]/.test(r.name) ? r.name : r.name.split(/[-_.]/).filter(Boolean).map((w) => (ACRONYMS.has(w) ? w.toUpperCase() : w[0].toUpperCase() + w.slice(1))).join(' '));
 
+// Keep curated repos in the list and move any with `after` directly below that repo in the default order.
+export function placeCurated(list, curated = []) {
+  for (const c of curated) {
+    if (!c.after) continue;
+    const id = c.repo.toLowerCase(), after = c.after.toLowerCase();
+    const from = list.findIndex((r) => r.id === id);
+    if (from < 0) continue;
+    const targetAt = list.findIndex((r) => r.id === after);
+    if (targetAt < 0 || targetAt === from - 1) continue;
+    const [item] = list.splice(from, 1);
+    const to = list.findIndex((r) => r.id === after);
+    list.splice(to + 1, 0, item);
+  }
+  return list;
+}
+
 function starVelocity(history, now) {
   const recent = history.filter(([d]) => now - Date.parse(d) <= 8 * DAY);
   if (recent.length < 2) return null;
@@ -54,6 +70,8 @@ async function searchKind(type, get, ghHeaders, prev, now, skip = new Set()) {
   const base = `stars:>${cfg.minStars} pushed:>${iso(now - cfg.maxIdleDays * DAY)} archived:false fork:false`;
   const known = new Set(TOOLS.filter((t) => t.github).map((t) => t.github.toLowerCase()));
   const deny = new Set(cfg.deny.map((s) => s.toLowerCase()));
+  const curated = cfg.curated || [];
+  const curatedById = new Map(curated.map((c) => [c.repo.toLowerCase(), c]));
   const seen = new Map(), niche = new Set();
   const appBase = base.replace(`stars:>${cfg.minStars}`, `stars:>${ECOSYSTEM.apps.minStars}`);
   const word = type === 'mcp' ? 'mcp' : 'skill';
@@ -63,23 +81,33 @@ async function searchKind(type, get, ghHeaders, prev, now, skip = new Set()) {
     const res = await get(`https://api.github.com/search/repositories?q=${encodeURIComponent(q)}&sort=stars&order=desc&per_page=${per}`, { json: true, headers: ghHeaders() });
     for (const r of res.items || []) { const k = r.full_name.toLowerCase(); seen.set(k, r); if (isApp) niche.add(k); }
   }
+  // Curated repos don't have to match a search query; fetch their metadata directly when search missed them.
+  for (const [key, c] of curatedById) {
+    if (seen.has(key)) continue;
+    try {
+      const r = await get(`https://api.github.com/repos/${c.repo}`, { json: true, headers: ghHeaders() });
+      if (r?.full_name && r.full_name.toLowerCase() === key) seen.set(key, r);
+    } catch { /* fall back to the previous entry below */ }
+  }
   const today = iso(now);
   const prevById = new Map((prev || []).map((d) => [d.id, d]));
-  return [...seen.values()]
+  const list = [...seen.values()]
     .filter((r) => {
       const key = r.full_name.toLowerCase();
+      if (curatedById.has(key)) return true;
       if (known.has(key) || deny.has(key) || skip.has(key)) return false;
       return spec.match(`${r.description || ''} ${r.name}`);
     })
     .map((r) => {
       const id = r.full_name.toLowerCase();
+      const c = curatedById.get(id);
       const old = prevById.get(id);
       const stars = [...(old?.stars || []).filter(([d]) => d !== today && now - Date.parse(d) < 31 * DAY), [today, r.stargazers_count]];
       const velocity = starVelocity(stars, now);
       const ageDays = Math.max(30, (now - Date.parse(r.created_at)) / DAY);
-      const desc = (r.description || '').replace(/\s+/g, ' ').trim();
+      const desc = c?.description || (r.description || '').replace(/\s+/g, ' ').trim();
       return {
-        id, name: pretty(r), owner: r.owner.login, avatar: r.owner.avatar_url, repo: r.full_name, url: r.html_url,
+        id, name: c?.name || pretty(r), owner: r.owner.login, avatar: r.owner.avatar_url, repo: r.full_name, url: r.html_url,
         homepage: r.homepage && /^https?:/.test(r.homepage) ? r.homepage : null,
         description: desc, kind: spec.kind(`${desc} ${r.name}`),
         language: r.language || null, license: r.license?.spdx_id && r.license.spdx_id !== 'NOASSERTION' ? r.license.spdx_id : null,
@@ -87,9 +115,13 @@ async function searchKind(type, get, ghHeaders, prev, now, skip = new Set()) {
         createdAt: r.created_at, pushedAt: r.pushed_at, firstSeen: old?.firstSeen || new Date(now).toISOString(),
         stars, starsPerWeek: velocity, score: velocity ?? Math.round((r.stargazers_count / ageDays) * 7),
       };
-    })
-    .sort((a, b) => b.score - a.score)
-    .filter((r, i) => i < cfg.max || niche.has(r.id));
+    });
+  for (const [key, c] of curatedById) {
+    if (list.some((r) => r.id === key) || !prevById.has(key)) continue;
+    const old = prevById.get(key);
+    list.push({ ...old, ...(c.name ? { name: c.name } : {}), ...(c.description ? { description: c.description } : {}) });
+  }
+  return placeCurated(list.sort((a, b) => b.score - a.score).filter((r, i) => i < cfg.max || niche.has(r.id) || curatedById.has(r.id)), curated);
 }
 
 // The official MCP Registry lists servers alphabetically, so read the whole recent window and sort it.

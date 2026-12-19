@@ -4,8 +4,12 @@
 export const RESET_SOURCES = {
   codex: { name: 'Codex', toolId: 'codex', api: 'https://codex-resets.com/api/resets', site: 'https://codex-resets.com/', siteName: 'Codex Resets', normalize: normalizeCodex },
   'claude-code': { name: 'Claude Code', toolId: 'claude-code', api: 'https://claude-resets.com/api/resets', site: 'https://claude-resets.com/', siteName: 'claude-resets.com', license: { name: 'CC BY 4.0', url: 'https://creativecommons.org/licenses/by/4.0/' }, normalize: normalizeClaude },
+  grok: {
+    name: 'Grok', api: 'https://grok.si-resets.com/api/v1/resets', site: 'https://grok.si-resets.com/?ref=em-aiticker', siteName: 'Grok Resets',
+    license: { name: 'CC BY 4.0', url: 'https://creativecommons.org/licenses/by/4.0/' }, iconId: 'lab-xai', href: 'https://grok.com', normalize: normalizeGrok, offsetPaginated: true,
+  },
   antigravity: { name: 'Antigravity', toolId: 'antigravity', api: 'https://www.agyresets.com/api/v1/resets?limit=100', site: 'https://www.agyresets.com/', siteName: 'AGY Resets', normalize: normalizeAntigravity, paginated: true },
-  glm: { name: 'GLM Coding Plan', api: 'https://www.resets.io/api/v1/events.json', site: 'https://www.resets.io/labs/zai/', siteName: 'resets.io', normalize: normalizeGlm },
+  glm: { name: 'GLM Coding Plan', api: 'https://www.resets.io/api/v1/events.json', site: 'https://www.resets.io/labs/zai/', siteName: 'resets.io', iconId: 'lab-z-ai', href: 'https://z.ai/subscribe', normalize: normalizeGlm },
 };
 
 const TEXT_CAP = 280;
@@ -41,6 +45,18 @@ export function normalizeClaude(json) {
       url: httpsUrl(e.url),
       ...(e.scope ? { scope: String(e.scope) } : {}),
       ...(isoDate(e.usableUntil) ? { usableUntil: isoDate(e.usableUntil) } : {}),
+    })));
+}
+
+// Grok Resets rows carry reset_type ("full" or "banked"), scope (who it covered) and source.url (original post).
+export function normalizeGrok(json) {
+  return newestFirst((json?.data || [])
+    .filter((e) => (!e.kind || e.kind === 'reset') && e.verification !== 'provisional')
+    .map((e) => ({
+      id: String(e.id || ''), date: isoDate(e.announced_at), banked: e.reset_type === 'banked',
+      text: cleanText(e.text), url: httpsUrl(e.source?.url),
+      ...(e.scope ? { scope: String(e.scope) } : {}),
+      ...(isoDate(e.usable_until) ? { usableUntil: isoDate(e.usable_until) } : {}),
     })));
 }
 
@@ -89,6 +105,17 @@ export async function fetchResets(get, prev = {}, now = Date.now(), report = [])
           const page = await get(`${src.api}&cursor=${encodeURIComponent(cursor)}`, { json: true });
           json.data.push(...page.data);
           cursor = page.pagination?.next_cursor;
+        }
+      }
+      if (src.offsetPaginated) {
+        const seen = new Set([0]);
+        let page = json;
+        while (page?.pagination?.has_more) {
+          const offset = Number(page.pagination.offset ?? 0) + (page.data?.length || 0);
+          if (!Number.isFinite(offset) || seen.has(offset) || seen.size >= 20) throw new Error('invalid reset pagination');
+          seen.add(offset);
+          page = await get(`${src.api}${src.api.includes('?') ? '&' : '?'}offset=${offset}&limit=${encodeURIComponent(page.pagination.limit || 50)}`, { json: true });
+          if (page?.data?.length) (json.data ||= []).push(...page.data);
         }
       }
       const events = src.normalize(json);

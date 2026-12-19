@@ -44735,6 +44735,177 @@
     "cadenceAll": true
    },
    "errors": []
+  },
+  "codz": {
+   "items": [
+    {
+     "id": "feed:https://codz.com/changelog#0.1.35",
+     "toolId": "codz",
+     "kind": "changelog",
+     "title": "Designs on every Mac you control",
+     "url": "https://codz.com/changelog#0.1.35",
+     "date": "2026-12-16T12:00:00.000Z",
+     "summary": "When you control a chat on a paired Mac, its design cards and canvas show the artboards it made, side chats included. Cloud chats can show designs too, and your Mac draws them.",
+     "html": "When you control a chat on a paired Mac, its design cards and canvas show the artboards it made, side chats included. Cloud chats can show designs too, and your Mac draws them.",
+     "source": "codz.com"
+    },
+    {
+     "id": "feed:https://codz.com/changelog#0.1.34",
+     "toolId": "codz",
+     "kind": "changelog",
+     "title": "Web answers with sources you can check",
+     "url": "https://codz.com/changelog#0.1.34",
+     "date": "2026-12-15T12:00:00.000Z",
+     "summary": "Ask a question about the web in a chat on your Mac and get one picture with its sources. Hover a figure to see the passage it came from, or click it to open that page.",
+     "html": "Ask a question about the web in a chat on your Mac and get one picture with its sources. Hover a figure to see the passage it came from, or click it to open that page.",
+     "source": "codz.com"
+    },
+    {
+     "id": "feed:https://codz.com/changelog#0.1.33",
+     "toolId": "codz",
+     "kind": "changelog",
+     "title": "Choose your image and video provider",
+     "url": "https://codz.com/changelog#0.1.33",
+     "date": "2026-12-13T12:00:00.000Z",
+     "summary": "Tell Codz which provider to use in a local or Cloud chat, or save a preference. You can also use a connected MCP server. Fal is optional.",
+     "html": "Tell Codz which provider to use in a local or Cloud chat, or save a preference. You can also use a connected MCP server. Fal is optional.",
+     "source": "codz.com"
+    },
+    {
+     "id": "feed:https://codz.com/changelog#0.1.32",
+     "toolId": "codz",
+     "kind": "changelog",
+     "title": "Pinned chats stay in their projects",
+     "url": "https://codz.com/changelog#0.1.32",
+     "date": "2026-12-13T12:00:00.000Z",
+     "summary": "Open the same conversation from Pinned or from its original spot in the project list.",
+     "html": "Open the same conversation from Pinned or from its original spot in the project list.",
+     "source": "codz.com"
+    },
+    {
+     "id": "feed:https://codz.com/changelog#0.1.31",
+     "toolId": "codz",
+     "kind": "changelog",
+     "title": "Ask Codz about your screen",
+     "url": "https://codz.com/changelog#0.1.31",
+     "date": "2026-12-12T12:00:00.000Z",
+     "summary": "Select part of your screen in any Mac app and ask a question in a floating chat.",
+     "html": "Select part of your screen in any Mac app and ask a question in a floating chat.",
+     "source": "codz.com"
+    },
+    {
+     "id": "feed:https://codz.com/changelog#0.1.30",
+     "toolId": "codz",
+     "kind": "changelog",
+     "title": "Open a project's database right in Codz",
+     "url": "https://codz.com/changelog#0.1.30",
+     "date": "2026-12-06T12:00:00.000Z",
+     "summary": "Open your projects’ Postgres databases on the new Databases page or in a chat’s Database panel: browse, filter and edit rows, run SQL, and let your agents read them. Codz finds them in your .env files and works with Supabase, Neon, PlanetScale, Amazon RDS and…",
+     "html": "Open your projects’ Postgres databases on the new Databases page or in a chat’s Database panel: browse, filter and edit rows, run SQL, and let your agents read them. Codz finds them in your .env files and works with Supabase, Neon, PlanetScale, Amazon RDS and databases on your Mac.",
+     "source": "codz.com"
+    },
+    {
+     "id": "feed:https://codz.com/changelog#0.1.29",
+     "toolId": "codz",
+     "kind": "changelog",
+     "title": "Chats that start and coordinate other chats",
+     "url": "https://codz.com/changelog#0.1.29",
+     "date": "2026-11-27T12:00:00.000Z",
+     "summary": "A chat can now start other Codz chats, and a chat in Cloud can list, read, message and wait on your other chats, in Cloud and on your Macs.",
+     "html": "A chat can now start other Codz chats, and a chat in Cloud can list, read, message and wait on your other chats, in Cloud and on your Macs.",
+     "source": "codz.com"
+    },
+    {
+     "id": "feed:https://codz.com/changelog#0.1.28",
+     "toolId": "codz",
+     "kind": "changelog",
+     "title": "See and control your other Macs",
+     "url": "https://codz.com/changelog#0.1.28",
+     "date": "2026-11-23T12:00:00.000Z",
+     "summary": "See and control a paired Mac from Your Macs and Devices, list all of its chats in your sidebar, forward its servers to this Mac, and connect your Macs on the same account without approving each one.",
+     "html": "See and control a paired Mac from Your Macs and Devices, list all of its chats in your sidebar, forward its servers to this Mac, and connect your Macs on the same account without approving each one.",
+     "source": "codz.com"
+    },
+    {
+     "id": "feed:https://codz.com/changelog#0.1.27",
+     "toolId": "codz",
+     "kind": "changelog",
+     "title": "iOS apps and visualizations, from Codz Cloud",
+     "url": "https://codz.com/changelog#0.1.27",
+     "date": "2026-11-20T12:00:00.000Z",
+     "summary": "Build and stream an iOS app on a Cloud simulator, and see the charts and pages a Cloud or remote chat draws right on your Mac.",
+     "html": "Build and stream an iOS app on a Cloud simulator, and see the charts and pages a Cloud or remote chat draws right on your Mac.",
+     "source": "codz.com"
+    },
+    {
+     "id": "feed:https://codz.com/changelog#0.1.26",
+     "toolId": "codz",
+     "kind": "changelog",
+     "title": "A Cloud chat’s browser, on its own machine",
+     "url": "https://codz.com/changelog#0.1.26",
+     "date": "2026-11-19T12:00:00.000Z",
+     "summary": "Open a Cloud chat’s browser on the machine running it, and test the page it is building at different device sizes or on a simulator.",
+     "html": "Open a Cloud chat’s browser on the machine running it, and test the page it is building at different device sizes or on a simulator.",
+     "source": "codz.com"
+    },
+    {
+     "id": "feed:https://codz.com/changelog#0.1.25",
+     "toolId": "codz",
+     "kind": "changelog",
+     "title": "Cloud machines stay asleep",
+     "url": "https://codz.com/changelog#0.1.25",
+     "date": "2026-11-17T12:00:00.000Z",
+     "summary": "An open Cloud terminal no longer wakes its machine after the machine has gone to sleep. Press Reconnect when you want it back.",
+     "html": "An open Cloud terminal no longer wakes its machine after the machine has gone to sleep. Press Reconnect when you want it back.",
+     "source": "codz.com"
+    },
+    {
+     "id": "feed:https://codz.com/changelog#0.1.24",
+     "toolId": "codz",
+     "kind": "changelog",
+     "title": "Codz Cloud and Remote, with Pro and Max",
+     "url": "https://codz.com/changelog#0.1.24",
+     "date": "2026-11-17T12:00:00.000Z",
+     "summary": "Every Pro and Max account can now run chats in Codz Cloud: pick Cloud where a chat runs, and the agent works on a Codz machine instead of yours, with your plan’s Cloud minutes counted under Plan limits. A Cloud agent can run the web app it is building and show…",
+     "html": "Every Pro and Max account can now run chats in Codz Cloud: pick Cloud where a chat runs, and the agent works on a Codz machine instead of yours, with your plan’s Cloud minutes counted under Plan limits. A Cloud agent can run the web app it is building and show it to you in the chat’s own Browser tab.",
+     "source": "codz.com"
+    },
+    {
+     "id": "feed:https://codz.com/changelog#0.1.23",
+     "toolId": "codz",
+     "kind": "changelog",
+     "title": "Turns carry on when things restart",
+     "url": "https://codz.com/changelog#0.1.23",
+     "date": "2026-11-16T12:00:00.000Z",
+     "summary": "If the process behind a chat stops in the middle of a turn, the turn now carries on instead of ending there, across Claude, ChatGPT, Grok Build and the other engines Codz runs, and the chat’s status stays right when the work finishes.",
+     "html": "If the process behind a chat stops in the middle of a turn, the turn now carries on instead of ending there, across Claude, ChatGPT, Grok Build and the other engines Codz runs, and the chat’s status stays right when the work finishes.",
+     "source": "codz.com"
+    },
+    {
+     "id": "feed:https://codz.com/changelog#0.1.22",
+     "toolId": "codz",
+     "kind": "changelog",
+     "title": "Chat about the page you’re on",
+     "url": "https://codz.com/changelog#0.1.22",
+     "date": "2026-11-15T12:00:00.000Z",
+     "summary": "The Browser can start a chat about the page you are viewing, search your history from the address bar and find text with a floating search bar. Its workspaces are kept across launches, and a ⌘-click on a link in a chat opens it in a Browser tab.",
+     "html": "The Browser can start a chat about the page you are viewing, search your history from the address bar and find text with a floating search bar. Its workspaces are kept across launches, and a ⌘-click on a link in a chat opens it in a Browser tab.",
+     "source": "codz.com"
+    },
+    {
+     "id": "feed:https://codz.com/changelog#0.1.21",
+     "toolId": "codz",
+     "kind": "changelog",
+     "title": "Review the whole branch",
+     "url": "https://codz.com/changelog#0.1.21",
+     "date": "2026-11-14T12:00:00.000Z",
+     "summary": "Changes now lists the whole branch against its base, with a Viewed mark for the files you have been through, and the branch’s own pull request and its checks sit where you review.",
+     "html": "Changes now lists the whole branch against its base, with a Viewed mark for the files you have been through, and the branch’s own pull request and its checks sit where you review.",
+     "source": "codz.com"
+    }
+   ],
+   "meta": {},
+   "errors": []
   }
  },
  "discovered": [
@@ -183358,6 +183529,33 @@
     "score": 1320
    },
    {
+    "id": "graphed-inc/marketing-skills",
+    "name": "Graphed Marketing Skills",
+    "owner": "graphed-inc",
+    "avatar": "https://avatars.githubusercontent.com/u/308497341?v=4",
+    "repo": "graphed-inc/marketing-skills",
+    "url": "https://github.com/graphed-inc/marketing-skills",
+    "homepage": "https://graphed.com",
+    "description": "Open-source repo with 20 agentic marketing skills where the agent executes marketing tasks (keyword & backlink research, AI search tracking, static & UGC video ads, and lead lists with verified emails).",
+    "kind": "pack",
+    "language": "TypeScript",
+    "license": "MIT",
+    "topics": [],
+    "count": 494,
+    "forks": 73,
+    "createdAt": "2026-08-09T12:56:30Z",
+    "pushedAt": "2026-12-19T18:13:58Z",
+    "firstSeen": "2026-12-19T21:16:13.213Z",
+    "stars": [
+     [
+      "2026-12-19",
+      494
+     ]
+    ],
+    "starsPerWeek": null,
+    "score": 26
+   },
+   {
     "id": "vincentwei1021/video-shotcraft",
     "name": "Video Shotcraft",
     "owner": "Vincentwei1021",
@@ -283798,7 +283996,7 @@
   ]
  },
  "resets": {
-  "fetchedAt": "2026-12-19T21:20:46.176Z",
+  "fetchedAt": "2026-12-19T21:23:11.861Z",
   "codex": [
    {
     "id": "2131602423676641488",
@@ -284470,6 +284668,72 @@
     "text": "Fixed a bug where subscription rate limits weren't adjusted for long-context requests on Opus 4.7, then reset 5-hour and weekly limits.",
     "url": "https://x.com/ClaudeDevs/status/2044868953206612154",
     "scope": "all"
+   }
+  ],
+  "grok": [
+   {
+    "id": "2119871982946971659",
+    "date": "2026-11-09T19:17:20.000Z",
+    "banked": false,
+    "text": "We've reset weekly limits for all Grok Bot users. Enjoy!",
+    "url": "https://x.com/bot/status/2119871982946971659",
+    "scope": "all Grok Bot users"
+   },
+   {
+    "id": "2106083136002310193",
+    "date": "2026-10-02T18:05:23.000Z",
+    "banked": false,
+    "text": "We've reset usage limits for all Grok Bot users. Enjoy!",
+    "url": "https://x.com/bot/status/2106083136002310193",
+    "scope": "all Grok Bot users"
+   },
+   {
+    "id": "2096303514230423629",
+    "date": "2026-09-05T18:24:39.000Z",
+    "banked": false,
+    "text": "We've reset usage limits for all Grok Bot users. Enjoy!",
+    "url": "https://x.com/bot/status/2096303514230423629",
+    "scope": "all Grok Bot users"
+   },
+   {
+    "id": "2094813795742847123",
+    "date": "2026-09-01T15:45:03.000Z",
+    "banked": false,
+    "text": "We’re giving all @Grok @Bot users another free reset on token usage",
+    "url": "https://x.com/elonmusk/status/2094813795742847123",
+    "scope": "all Grok and Grok Bot users"
+   },
+   {
+    "id": "2092664183334846840",
+    "date": "2026-08-26T17:23:15.000Z",
+    "banked": false,
+    "text": "All SuperGrok and Cursor Pro subscribers now have access to Grok Bot. We're also resetting weekly usage limits for all users. Enjoy!",
+    "url": "https://x.com/bot/status/2092664183334846840",
+    "scope": "all Grok Bot users"
+   },
+   {
+    "id": "2087959772909949375",
+    "date": "2026-08-13T17:49:36.000Z",
+    "banked": true,
+    "text": "We've reset limits to help you keep building during the Grok 4.6 launch. Use a reset token from settings in Grok on desktop or mobile.",
+    "url": "https://x.com/grok/status/2087959772909949375",
+    "scope": "Grok users with access to reset tokens"
+   },
+   {
+    "id": "2077494535387828644",
+    "date": "2026-07-15T20:44:29.000Z",
+    "banked": false,
+    "text": "We've open-sourced Grok Build and have reset usage limits for all users. Open sourcing Grok Build allows anyone to support making a reliable and robust harness. Check out our code, including the Git repo for the Grok Build CLI.",
+    "url": "https://x.com/SpaceXSI/status/2077494535387828644",
+    "scope": "all Grok Build users"
+   },
+   {
+    "id": "2074915726155211036",
+    "date": "2026-07-08T17:57:13.000Z",
+    "banked": false,
+    "text": "Try Grok 4.5 today in the SpaceXAI console, Grok Build, and Cursor. We've reset all limits so you can start for free Note: Grok 4.5 isn't available in the EU yet. EU availability is expected later this month.",
+    "url": "https://x.com/SpaceXSI/status/2074915726155211036",
+    "scope": "Grok 4.5 users in the SpaceXAI console, Grok Build and Cursor"
    }
   ],
   "antigravity": [

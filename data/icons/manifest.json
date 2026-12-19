@@ -810,6 +810,14 @@
    "file": null,
    "mono": false,
    "src": null
+  },
+  "codz": {
+   "logo": "site",
+   "checked": 1797715049446,
+   "file": "codz.png",
+   "mono": false,
+   "src": "https://codz.com/apple-icon.png?4d6d7a37fddd0b4b",
+   "tone": null
   }
  }
 }

@@ -120,7 +120,7 @@ async function pool(list, n, fn) {
 
 const rawUrl = (repo, branch, path) => `https://raw.githubusercontent.com/${repo}/${encodeURIComponent(branch)}/${path.split('/').map(encodeURIComponent).join('/')}`;
 
-async function repoDetails(r, { get, ghHeaders }) {
+export async function repoDetails(r, { get, ghHeaders }) {
   const api = `https://api.github.com/repos/${r.repo}`;
   const gh = { json: true, headers: ghHeaders() };
   const meta = await get(api, gh);

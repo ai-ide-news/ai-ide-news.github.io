@@ -331,6 +331,18 @@ export const TOOLS = [
     blurb: 'Open-source alternative to Claude Cowork, powered by OpenCode.',
     github: 'different-ai/openwork',
   },
+  {
+    id: 'codz', name: 'Codz', vendor: 'Codz', category: 'desktop', x: 'codz_com',
+    logo: 'site',
+    site: 'https://codz.com', domain: 'codz.com', color: '#015FFF',
+    blurb: 'Native Mac command center for running Claude Code, Codex, Grok Build, and OpenCode side by side in one window, with diffs, approvals, commits, usage/limit tracking, and Codz Remote for iPhone and iPad. Includes a $0 Free plan.',
+    // Codz publishes its changelog at codz.com/changelog (HTML + Markdown) but has no RSS/Atom feed yet.
+    // TODO: swap this scrape for the official changelog feed URL once Codz provides one.
+    feeds: [{
+      url: 'https://codz.com/changelog.md', kind: 'changelog',
+      scrape: /^## (?<title>[^\r\n]+?) \((?<date>[A-Z][a-z]{2} \d{1,2}, \d{4})\)\r?\n\r?\nLink: \[(?<url>https:\/\/codz\.com\/changelog#[^\]\r\n]+)\]\([^)\r\n]+\)\r?\n\r?\n(?<content>[\s\S]*?)(?=\r?\n\r?\n## |\r?\n*$)/gm,
+    }],
+  },
 
   // ── Cloud agents ────────────────────────────────────────
   {
@@ -403,6 +415,16 @@ export const ECOSYSTEM = {
     topics: ['agent-skills', 'claude-skills', 'claude-code-skills', 'agent-skill', 'skills-md', 'codex-skills', 'claude-skill',
       'agentskills', 'claude-code-plugin', 'claude-code-plugins', 'opencode-skills', 'cursor-skills', 'gemini-skills'],
     deny: [],
+    // Repos always kept in the list even if the GitHub search misses them, with optional display overrides.
+    // `after` places the repo directly below another entry in the default trending order.
+    curated: [
+      {
+        repo: 'graphed-inc/marketing-skills',
+        name: 'Graphed Marketing Skills',
+        description: 'Open-source repo with 20 agentic marketing skills where the agent executes marketing tasks (keyword & backlink research, AI search tracking, static & UGC video ads, and lead lists with verified emails).',
+        after: 'coreyhaines31/marketingskills',
+      },
+    ],
   },
   mcp: {
     minStars: 150, maxIdleDays: 90, max: 300, registryDays: 1,
@@ -472,6 +494,7 @@ export const HN_MATCH = {
   emdash: /\bemdash\b.*\b(agents?|coding|ade|yc)\b|emdash\.com/i,
   cmux: /\bcmux\b/i,
   openwork: /\bopenwork\b/i,
+  codz: /\bcodz\b/i,
 };
 
 // Community discussion: Hacker News stories mentioning any tool (via the Algolia HN API).
@@ -480,5 +503,5 @@ export const HN_QUERIES = [
   'Copilot', 'OpenCode', 'Cline', 'Aider', 'Amp', 'Goose', 'Qwen Code', 'Kimi', 'Junie', 'Antigravity',
   'Roo Code', 'Kilo Code', 'Trae', 'Crush', 'Claude Desktop', 'Codex app', 'Conductor', 'Warp', 'AI coding agent', 'AI IDE',
   'Factory Droid', 'Command Code', 'Codebuff', 'Qoder', 'Devin', 'Jules', 'Lovable', 'Replit', 'v0',
-  'Auggie', 'Claude Squad', 'Vibe Kanban', 'Letta Code', 'gptme', 'mini-swe-agent', 'T3 Code', 'Emdash', 'cmux', 'OpenWork',
+  'Auggie', 'Claude Squad', 'Vibe Kanban', 'Letta Code', 'gptme', 'mini-swe-agent', 'T3 Code', 'Emdash', 'cmux', 'OpenWork', 'Codz',
 ];
