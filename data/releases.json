@@ -591,6 +591,7 @@
 {"slug":"1.1.39","id":"npm:@qoder-ai/qodercli@1.1.39","kind":"release","version":"v1.1.39","title":"Qoder v1.1.39","url":"https://www.npmjs.com/package/@qoder-ai/qodercli/v/1.1.39","date":"2026-09-01T11:36:41.416Z","summary":"Published to npm as @qoder-ai/qodercli@1.1.39.","html":""}
 ],
 "opencode": [
+{"slug":"2.6.5","id":"npm:@opencode/cli@2.6.5","kind":"release","version":"v2.6.5","title":"OpenCode v2.6.5","url":"https://www.npmjs.com/package/@opencode/cli/v/2.6.5","date":"2026-12-19T21:19:47.517Z","summary":"Published to npm as @opencode/cli@2.6.5.","html":""},
 {"slug":"2.6.4","id":"npm:@opencode/cli@2.6.4","kind":"release","version":"v2.6.4","title":"OpenCode v2.6.4","url":"https://www.npmjs.com/package/@opencode/cli/v/2.6.4","date":"2026-12-18T11:26:38.835Z","summary":"Published to npm as @opencode/cli@2.6.4.","html":""},
 {"slug":"2.6.3","id":"npm:@opencode/cli@2.6.3","kind":"release","version":"v2.6.3","title":"OpenCode v2.6.3","url":"https://www.npmjs.com/package/@opencode/cli/v/2.6.3","date":"2026-12-17T20:40:37.458Z","summary":"Published to npm as @opencode/cli@2.6.3.","html":""},
 {"slug":"2.6.1","id":"npm:@opencode/cli@2.6.1","kind":"release","version":"v2.6.1","title":"OpenCode v2.6.1","url":"https://www.npmjs.com/package/@opencode/cli/v/2.6.1","date":"2026-12-17T12:57:30.502Z","summary":"Published to npm as @opencode/cli@2.6.1.","html":""},
