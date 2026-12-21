@@ -430,6 +430,15 @@ export const ECOSYSTEM = {
     minStars: 150, maxIdleDays: 90, max: 300, registryDays: 1,
     topics: ['mcp-server', 'mcp-servers', 'model-context-protocol', 'mcp', 'mcp-tools', 'mcp-tool', 'mcp-client', 'fastmcp', 'remote-mcp-server', 'mcp-gateway'],
     deny: [],
+    // New or below-threshold repos that should still be listed; `after` keeps them next to a related server.
+    curated: [
+      {
+        repo: 'sprites-ai/ads-mcp-servers',
+        name: 'Sprites Ads MCP',
+        description: 'Hosted AI ads MCP server for Google, Meta, LinkedIn, TikTok, Reddit, Microsoft and Apple Ads, GA4, Search Console and Shopify. Runs campaigns and makes video ads, with every change staged as an approval card.',
+        after: 'irinabuht12-oss/google-ads-meta-ads-mcp',
+      },
+    ],
   },
   // Creative and office apps are smaller niches: each gets its own search with a lower star bar,
   // and what those searches find is kept even below the trending cap.

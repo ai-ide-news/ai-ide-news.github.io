@@ -12,6 +12,15 @@ test('curated skills are placed directly after their anchor repo', () => {
   assert.equal(curated.name, 'Graphed Marketing Skills');
 });
 
+test('curated MCP servers are placed directly after Ryze', () => {
+  const list = [{ id: 'a/x' }, { id: 'irinabuht12-oss/google-ads-meta-ads-mcp' }, { id: 'v/y' }, { id: 'sprites-ai/ads-mcp-servers' }];
+  placeCurated(list, ECOSYSTEM.mcp.curated);
+  assert.deepEqual(list.map((r) => r.id), ['a/x', 'irinabuht12-oss/google-ads-meta-ads-mcp', 'sprites-ai/ads-mcp-servers', 'v/y']);
+  const curated = ECOSYSTEM.mcp.curated.find((c) => c.repo === 'sprites-ai/ads-mcp-servers');
+  assert.equal(curated.after, 'irinabuht12-oss/google-ads-meta-ads-mcp');
+  assert.equal(curated.name, 'Sprites Ads MCP');
+});
+
 test('placement leaves already-adjacent lists alone and ignores a missing anchor', () => {
   const adjacent = [{ id: 'coreyhaines31/marketingskills' }, { id: 'graphed-inc/marketing-skills' }];
   placeCurated(adjacent, ECOSYSTEM.skills.curated);

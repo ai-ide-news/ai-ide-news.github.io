@@ -233910,6 +233910,42 @@
     "score": 904
    },
    {
+    "id": "sprites-ai/ads-mcp-servers",
+    "name": "Sprites Ads MCP",
+    "owner": "sprites-ai",
+    "avatar": "https://avatars.githubusercontent.com/u/307707709?v=4",
+    "repo": "sprites-ai/ads-mcp-servers",
+    "url": "https://github.com/sprites-ai/ads-mcp-servers",
+    "homepage": "https://www.sprites.ai/mcp",
+    "description": "Hosted AI ads MCP server for Google, Meta, LinkedIn, TikTok, Reddit, Microsoft and Apple Ads, GA4, Search Console and Shopify. Runs campaigns and makes video ads, with every change staged as an approval card.",
+    "kind": "server",
+    "language": "JavaScript",
+    "license": "MIT",
+    "topics": [
+     "ads-mcp",
+     "advertising",
+     "ai-agent",
+     "apple-ads",
+     "chatgpt",
+     "claude",
+     "codex",
+     "cursor"
+    ],
+    "count": 0,
+    "forks": 0,
+    "createdAt": "2026-11-24T00:00:34Z",
+    "pushedAt": "2026-12-18T01:48:13Z",
+    "firstSeen": "2026-12-21T08:21:37.172Z",
+    "stars": [
+     [
+      "2026-12-21",
+      0
+     ]
+    ],
+    "starsPerWeek": null,
+    "score": 0
+   },
+   {
     "id": "t8y2/dbx",
     "name": "Dbx",
     "owner": "t8y2",
