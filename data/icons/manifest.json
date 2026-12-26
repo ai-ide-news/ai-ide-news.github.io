@@ -825,6 +825,14 @@
    "file": null,
    "mono": false,
    "src": null
+  },
+  "gh-algorithmicsuperintelligence-openevolve": {
+   "logo": null,
+   "checked": 1798248237120,
+   "file": "gh-algorithmicsuperintelligence-openevolve.png",
+   "mono": false,
+   "src": "https://raw.githubusercontent.com/algorithmicsuperintelligence/openevolve/main/openevolve-logo.png",
+   "tone": null
   }
  }
 }
