@@ -44,11 +44,97 @@
   }
 
   // Theme
+  // Reduced motion: every scripted animation below checks this first.
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
   $('#theme')?.addEventListener('click', () => {
-    const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
-    document.documentElement.dataset.theme = next;
+    const el = document.documentElement;
+    const next = el.dataset.theme === 'light' ? 'dark' : 'light';
+    const set = () => { el.dataset.theme = next; };
     try { localStorage.setItem('theme', next); } catch {}
+    if (!document.startViewTransition || calm.matches) { set(); return; }
+    // The new theme wipes outward from the button.
+    const r = $('#theme').getBoundingClientRect();
+    el.style.setProperty('--tx', `${r.left + r.width / 2}px`);
+    el.style.setProperty('--ty', `${r.top + r.height / 2}px`);
+    el.classList.add('theme-wipe');
+    document.startViewTransition(set).finished.finally(() => el.classList.remove('theme-wipe'));
   });
+
+  // Filtering, made visible: items that stay glide to their new place, new ones fade in where they land.
+  // Only what's on screen moves, so long lists stay cheap.
+  const EASE = 'cubic-bezier(.2, .7, .2, 1)';
+  const reflow = (sel, change) => {
+    if (calm.matches || !document.body.animate) { change(); return; }
+    const seen = (r) => r.height > 0 && r.bottom > -200 && r.top < innerHeight + 200;
+    const els = $$(sel), was = els.map((el) => (el.hidden ? null : el.getBoundingClientRect()));
+    change();
+    const now = els.map((el) => (el.hidden ? null : el.getBoundingClientRect()));
+    els.forEach((el, i) => {
+      const a = was[i], b = now[i];
+      if (!b || !seen(b)) return;
+      if (a && seen(a)) {
+        const x = a.left - b.left, y = a.top - b.top;
+        if (Math.abs(x) + Math.abs(y) > 1) el.animate([{ transform: `translate(${x}px, ${y}px)` }, { transform: 'none' }], { duration: 380, easing: EASE });
+      } else el.animate([{ opacity: 0, transform: 'scale(.97)' }, { opacity: 1, transform: 'none' }], { duration: 300, easing: EASE });
+    });
+  };
+  // A tab's underline slides over from the tab you left.
+  const slide = (from, to) => {
+    if (calm.matches || !from || !to || from === to || !to.animate) return;
+    const a = from.getBoundingClientRect(), b = to.getBoundingClientRect();
+    if (Math.abs(a.top - b.top) > 4 || !a.width || !b.width) return;
+    to.animate([{ transform: `translateX(${a.left - b.left}px) scaleX(${a.width / b.width})` }, { transform: 'none' }], { duration: 360, easing: EASE, pseudoElement: '::after' });
+  };
+
+  // Ad units that got nothing back (no fill, or blocked) fold away, and return if an ad arrives late.
+  // AdSense marks its own unfilled units; styles.css hides those.
+  $$('.ad').forEach((ad) => {
+    const slot = $('[id^="container-"], .ad-box', ad);
+    if (!slot) return;
+    const filled = () => [...slot.children].some((c) => !/^(SCRIPT|STYLE|LINK)$/.test(c.tagName));
+    const check = () => ad.classList.toggle('ad-empty', !filled());
+    setTimeout(() => { check(); new MutationObserver(check).observe(slot, { childList: true }); }, 6000);
+  });
+
+  // The release tape: pointing at a logo names the release and keeps that tool's other releases lit.
+  // One tab stop; arrow keys walk along it.
+  const tape = $('#tape');
+  if (tape) {
+    const marks = $$('.tape-stack a', tape), read = $('.tape-read', tape), rest = read.textContent;
+    let at = null;
+    const point = (m) => {
+      if (m === at) return;
+      at?.classList.remove('at');
+      at = m;
+      tape.classList.toggle('picking', !!m);
+      marks.forEach((x) => x.classList.toggle('same', !!m && x.dataset.tool === m.dataset.tool));
+      if (!m) { read.textContent = rest; return; }
+      m.classList.add('at');
+      const name = document.createElement('b'), what = document.createElement('ver' in m.dataset ? 'code' : 'span');
+      name.textContent = m.dataset.name; what.textContent = m.dataset.what;
+      const n = +m.dataset.days;
+      read.replaceChildren(name, ' ', what, `, shipped on ${n} of the last 14 days`);
+    };
+    tape.addEventListener('pointerover', (e) => { if (e.pointerType === 'mouse') point(e.target.closest('.tape-stack a') || (e.target.closest('.tape-days') ? at : null)); });
+    tape.addEventListener('pointerleave', () => point(null));
+    tape.addEventListener('focusin', (e) => {
+      const m = e.target.closest('.tape-stack a');
+      if (!m) return;
+      marks.forEach((x) => { x.tabIndex = x === m ? 0 : -1; });
+      if (m.matches(':focus-visible')) point(m);
+    });
+    tape.addEventListener('focusout', () => point(null));
+    marks.forEach((m, i) => { m.tabIndex = i === marks.length - 1 ? 0 : -1; });
+    tape.addEventListener('keydown', (e) => {
+      const i = marks.indexOf(document.activeElement);
+      const step = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key];
+      if (i < 0 || !step) return;
+      e.preventDefault();
+      let j = i + step;
+      while (marks[j] && !marks[j].offsetParent) j += step; // days hidden on phones
+      marks[j]?.focus();
+    });
+  }
 
   // Masthead: a floating panel with grouped menus. Frosted once the page moves, a reading wire
   // along its bottom edge, an ink slug that glides between groups, and it tucks away while you
@@ -79,13 +165,15 @@
     grps.forEach((g, i) => {
       const cat = cats[i];
       g.style.setProperty('--i', i);
-      cat.addEventListener('click', () => { if (wide.matches) setGrp(openGrp === g ? null : g); });
+      const solo = g.classList.contains('nav-solo'); // a plain link: nothing to open
+      cat.addEventListener('click', () => { if (wide.matches && !solo) setGrp(openGrp === g ? null : g); });
       // Hover opens on desktop, with a little grace so crossing the gap doesn't snap it shut.
-      g.addEventListener('pointerenter', (e) => { if (e.pointerType !== 'mouse' || !wide.matches) return; clearTimeout(hoverT); hoverT = setTimeout(() => setGrp(g), openGrp ? 0 : 90); });
+      g.addEventListener('pointerenter', (e) => { if (e.pointerType !== 'mouse' || !wide.matches) return; clearTimeout(hoverT); hoverT = setTimeout(() => setGrp(solo ? null : g), openGrp ? 0 : 90); });
       g.addEventListener('pointerleave', (e) => { if (e.pointerType !== 'mouse' || !wide.matches) return; clearTimeout(hoverT); hoverT = setTimeout(() => { if (openGrp === g) setGrp(null); }, 220); });
       g.addEventListener('keydown', (e) => {
         if (!wide.matches) return;
         const items = $$('.nav-menu a', g), at = items.indexOf(document.activeElement);
+        if (solo && /Down|Up/.test(e.key)) return;
         if (e.key === 'ArrowDown') { e.preventDefault(); setGrp(g); items[(at + 1) % items.length]?.focus(); }
         else if (e.key === 'ArrowUp') { e.preventDefault(); setGrp(g); items[(at - 1 + items.length) % items.length]?.focus(); }
         else if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && at < 0) { e.preventDefault(); cats[(i + (e.key === 'ArrowRight' ? 1 : -1) + cats.length) % cats.length].focus(); }
@@ -318,8 +406,12 @@
 
   const setCat = (cat) => {
     state.cat = cat; state.page = PAGE;
-    $$('.tabs button').forEach((x) => x.setAttribute('aria-selected', String(x.dataset.cat === state.cat)));
-    apply();
+    $$('.tabs').forEach((tabs) => {
+      const btns = $$('button', tabs), was = btns.find((x) => x.getAttribute('aria-selected') === 'true');
+      btns.forEach((x) => x.setAttribute('aria-selected', String(x.dataset.cat === state.cat)));
+      slide(was, btns.find((x) => x.dataset.cat === state.cat));
+    });
+    reflow('.vcard, .prow', apply);
   };
   $$('.tabs').forEach((tabs) => tabs.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (b) setCat(b.dataset.cat);
@@ -330,8 +422,10 @@
     const b = e.target.closest('.chip'); if (!b) return;
     if (b.dataset.free) state.free = b.dataset.free; else state.kind = b.dataset.kind;
     state.page = PAGE;
+    const was = $('.chip.on', chips);
     $$('.chip', chips).forEach((x) => x.classList.toggle('on', x === b));
-    apply();
+    slide(was, b);
+    reflow('.fcard, .prow', apply);
   }));
   const q = $('#q');
   if (q) {
@@ -342,8 +436,8 @@
       if (e.key === 'Escape' && document.activeElement === q) { q.value = ''; state.q = ''; apply(); q.blur(); }
     });
   }
-  more?.addEventListener('click', () => { state.page += 40; apply(); });
-  vmore?.addEventListener('click', () => { state.vall = true; apply(); });
+  more?.addEventListener('click', () => { state.page += 40; reflow('.fcard', apply); });
+  vmore?.addEventListener('click', () => { state.vall = true; reflow('.vcard', apply); });
   // "Go straight to" links that land on a search box put the cursor in it.
   $$('a[data-focus]').forEach((a) => a.addEventListener('click', () => setTimeout(() => $('#' + a.dataset.focus)?.focus({ preventScroll: true }), 350)));
   // News page: filter cards by topic and tool; the choice lives in ?tag=&tool= so it can be shared.
@@ -394,9 +488,9 @@
     nf.addEventListener('click', (e) => {
       const v = e.target.closest('.nview button');
       if (v) { setView(v.dataset.view); try { localStorage.setItem('newsView', view); } catch {} const u = new URL(location.href); u.searchParams.delete('view'); history.replaceState(null, '', u); return; }
-      const b = e.target.closest('.chip'); if (b) { tag = b.dataset.tag; run(); }
+      const b = e.target.closest('.chip'); if (b) { const was = $('.chip.on', nf); tag = b.dataset.tag; reflow('.ncard', run); slide(was, b); }
     });
-    [pick, src, when, maj].forEach((x) => x.addEventListener('change', run));
+    [pick, src, when, maj].forEach((x) => x.addEventListener('change', () => reflow('.ncard', run)));
     let nt;
     nq.addEventListener('input', () => { clearTimeout(nt); nt = setTimeout(run, 120); });
     run();
@@ -444,13 +538,13 @@
       history.replaceState(null, '', u);
     };
     eco.addEventListener('click', (e) => {
-      const b = e.target.closest('.chip[data-ekind]'); if (b) { kind = b.dataset.ekind; run(); return; }
+      const b = e.target.closest('.chip[data-ekind]'); if (b) { const was = $('.chip.on', eco); kind = b.dataset.ekind; reflow('.ecard', run); slide(was, b); return; }
       // A field tag on a card toggles that field.
-      const f = e.target.closest('.ecard-fields button'); if (f) { field.value = field.value === f.dataset.efield ? '' : f.dataset.efield; run(); }
+      const f = e.target.closest('.ecard-fields button'); if (f) { field.value = field.value === f.dataset.efield ? '' : f.dataset.efield; reflow('.ecard', run); }
     });
     let t;
     eq.addEventListener('input', () => { clearTimeout(t); t = setTimeout(run, 120); });
-    [sort, field, lang].forEach((x) => x?.addEventListener('change', run));
+    [sort, field, lang].forEach((x) => x?.addEventListener('change', () => reflow('.ecard', run)));
     run();
   }
   if ($('#cmp-data')) comparePlans();
@@ -1169,16 +1263,27 @@
     a.style.viewTransitionName = 'eco-title'; named.push(a);
     return true;
   };
+  // Same for tools: the logo you clicked (a version row, the tape, a feed entry) lands as the page's logo.
+  let clicked = null;
+  document.addEventListener('click', (e) => { clicked = e.target.closest('a[href]'); }, true);
+  const nameTool = (url, a) => {
+    if (!a || a.href !== url || $('.tool-head > .ticon-xl')) return;
+    const logo = $('.ticon', a) || $('.ticon', a.closest('.fcard') || a);
+    if (logo) { logo.style.viewTransitionName = 'tool-av'; named.push(logo); }
+  };
   const clearNames = () => { named.splice(0).forEach((el) => { el.style.viewTransitionName = ''; }); };
   addEventListener('pageswap', (e) => {
     clearNames();
-    if (e.viewTransition && e.activation?.entry?.url) nameCard(e.activation.entry.url);
+    const to = e.activation?.entry?.url;
+    if (e.viewTransition && to && !nameCard(to)) nameTool(to, clicked);
   });
   // Coming back to the list (often from the back/forward cache): the page's card flies home.
   addEventListener('pagereveal', (e) => {
     const from = window.navigation?.activation?.from?.url;
     clearNames();
-    if (e.viewTransition && from && nameCard(from)) e.viewTransition.finished.finally(clearNames);
+    if (!e.viewTransition || !from) return;
+    if (!nameCard(from)) nameTool(from, clicked);
+    e.viewTransition.finished.finally(clearNames);
   });
 
   // Installable app + offline reading (dist/sw.js, built from scripts/sw.js).

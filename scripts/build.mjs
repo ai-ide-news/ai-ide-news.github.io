@@ -216,37 +216,43 @@ const ad = (kind) => {
 const banner = () => (!ADS.preview && ADSTERRA.nativeSrc ? '<!--ad:banner-->' : (ad('inline') && `<div class="wrap">${ad('inline')}</div>`));
 
 // ── layout ────────────────────────────────────────────────
-// The masthead groups its sections by what you came for; each group opens a small menu.
+// The masthead: most-visited first. A section with one page is a plain link; a section with several opens a menu.
+// Entries are [label, url, key] for links and [label, items, by-type items] for menus.
 function navGroups(root, active) {
+  const byType = Object.keys(TOOL_TOPICS).filter((k) => tools.some((t) => t.category === k)).map((k) => [CATEGORIES[k].label, `${root}${topicPath(k)}`, tools.filter((t) => t.category === k).length, `tools/${k}`]);
   const groups = [
-    ['Updates', 'What shipped', [
-      ['Changelog', `${root}#feed`, 'Every release, live', ''],
-      ['Latest versions', `${root}#versions`, 'Current version of each tool', 'versions'],
-      trending.length && ['Trending', `${root}#trending`, 'Rising on GitHub', ''],
-      news.length && ['News', `${root}news/`, 'Only the important stories', 'news'],
-      ['Community', `${root}#discussions`, 'Hacker News threads', ''],
-      RESETS.length && ['Limit resets', `${root}resets/`, 'Codex, Claude, Grok, Antigravity & GLM refills', 'resets'],
-      ['My feed', `${root}my-feed/`, 'Your own pick of sources', 'myfeed'],
+    news.length && ['News', `${root}news/`, 'news'],
+    ['Releases', [
+      ['Release feed', `${root}#feed`, 'Every update, newest first', ''],
+      ['Latest versions', `${root}#versions`, 'The current version of each tool', ''],
+      RESETS.length && ['Limit resets', `${root}resets/`, 'When Codex, Claude and others refill', 'resets'],
+      ['Hacker News threads', `${root}#discussions`, 'What developers are saying', ''],
+      ['My feed', `${root}my-feed/`, 'Follow only the sources you pick', 'myfeed'],
     ]],
-    ['Tools', 'Pick your setup', [
+    ['Tools', [
       ['All tools', `${root}tools/`, `${tools.length} IDEs, CLIs and agents`, 'tools'],
-      ['Compare', `${root}compare/`, 'Plans and pricing side by side', 'compare'],
+      ['Compare prices', `${root}compare/`, 'Free and paid plans side by side', 'compare'],
+      trending.length && ['Trending', `${root}#trending`, 'Rising fast on GitHub', ''],
       ['Companies', `${root}companies/`, `${companies.length} labs and tool makers`, 'companies'],
+    ], byType],
+    models.length && ['Models', [
+      ['Benchmarks & prices', `${root}models/`, `${models.length} models ranked and compared`, 'models'],
+      LOCAL.length && ['Run AI locally', `${root}local/`, 'See what your computer can run', 'local'],
     ]],
-    models.length && ['Models', 'Under the hood', [
-      ['Models', `${root}models/`, 'Benchmarks, prices, leaderboard', 'models'],
-      ['Learn', `${root}learn/`, 'How models work, narrated', 'learn'],
-      LOCAL.length && ['Run AI at home', `${root}local/`, 'What your computer can run', 'local'],
+    (ECO.skills.list.length || ECO.mcp.list.length) && ['Skills & MCP', [
+      ECO.skills.list.length && ['Agent skills', `${root}skills/`, 'Teach your agent new tasks', 'skills'],
+      ECO.mcp.list.length && ['MCP servers', `${root}mcp/`, 'Connect your agent to apps and data', 'mcp'],
     ]],
-    (ECO.skills.list.length || ECO.mcp.list.length) && ['Extend', 'Plug things in', [
-      ECO.skills.list.length && ['Skills', `${root}skills/`, 'Agent skills worth installing', 'skills'],
-      ECO.mcp.list.length && ['MCP', `${root}mcp/`, 'MCP servers for your agent', 'mcp'],
-    ]],
+    ['Learn', `${root}learn/`, 'learn'],
   ].filter(Boolean);
-  return groups.map(([label, hint, raw], g) => {
+  const here = (key) => (key && key === active ? ' aria-current="page"' : '');
+  return groups.map(([label, raw, extra], g) => {
+    if (typeof raw === 'string') return `<div class="nav-grp nav-solo"><a class="nav-cat${extra === active ? ' cur' : ''}" href="${raw}"${here(extra)}>${label}</a></div>`;
     const items = raw.filter(Boolean);
-    const cur = items.some((it) => it[3] && it[3] === active);
-    return `<div class="nav-grp"><button class="nav-cat${cur ? ' cur' : ''}" type="button" aria-expanded="false" aria-controls="nav-m${g}">${label}<svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true"><path d="m3 4.5 3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button><div class="nav-menu" id="nav-m${g}"><p class="nav-hint">${hint}</p>${items.map(([n, u, s, key]) => `<a href="${u}"${key && key === active ? ' aria-current="page"' : ''}><b>${n}</b><small>${esc(s)}</small></a>`).join('')}</div></div>`;
+    const cur = [...items, ...(extra || [])].some((it) => it[3] && it[3] === active);
+    const list = items.map(([n, u, s, key]) => `<a href="${u}"${here(key)}><b>${esc(n)}</b><small>${esc(s)}</small></a>`).join('');
+    const menu = extra ? `<div class="nav-col">${list}</div><div class="nav-col nav-types"><p class="nav-hint">By type</p>${extra.map(([n, u, c, key]) => `<a href="${u}"${here(key)}><b>${esc(n)}</b><small>${c}</small></a>`).join('')}</div>` : list;
+    return `<div class="nav-grp"><button class="nav-cat${cur ? ' cur' : ''}" type="button" aria-expanded="false" aria-controls="nav-m${g}">${esc(label)}<svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true"><path d="m3 4.5 3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button><div class="nav-menu${extra ? ' nav-wide' : ''}" id="nav-m${g}">${menu}</div></div>`;
   });
 }
 
@@ -261,15 +267,15 @@ function tabBar(root, active) {
   const tabs = [
     ['Home', root, 'home', ['home', 'versions', 'myfeed', 'resets']],
     ['Tools', `${root}tools/`, 'tools', ['tools', 'compare', 'companies']],
-    models.length && ['Models', `${root}models/`, 'models', ['models', 'learn', 'local']],
+    models.length && ['Models', `${root}models/`, 'models', ['models', 'local']],
     news.length && ['News', `${root}news/`, 'news', ['news']],
   ].filter(Boolean);
   const ico = (k) => `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${TAB_ICONS[k]}</svg>`;
-  return `<nav class="tabbar" aria-label="Sections">${tabs.map(([n, u, k, keys]) => `<a class="tab" href="${u}"${keys.includes(active) ? ' aria-current="page"' : ''}>${ico(k)}<span>${n}</span></a>`).join('')}<button class="tab nav-toggle" id="nav-toggle" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="nav-links"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><g stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path class="nt-a" d="M5 7h14"/><path class="nt-b" d="M5 12h14"/><path class="nt-c" d="M5 17h14"/></g></svg><span>More</span></button></nav>`;
+  return `<nav class="tabbar" aria-label="Sections">${tabs.map(([n, u, k, keys]) => `<a class="tab" href="${u}"${keys.includes(active.split('/')[0]) ? ' aria-current="page"' : ''}>${ico(k)}<span>${n}</span></a>`).join('')}<button class="tab nav-toggle" id="nav-toggle" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="nav-links"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><g stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path class="nt-a" d="M5 7h14"/><path class="nt-b" d="M5 12h14"/><path class="nt-c" d="M5 17h14"/></g></svg><span>More</span></button></nav>`;
 }
 
 // Breadcrumb trail for search results: Home › section › … › page. crumbs: [[name, path], …].
-const SECTIONS = { tools: 'Tools', models: 'Models', companies: 'Companies', news: 'News', compare: 'Compare', learn: 'Learn', local: 'Run AI at home', skills: 'Skills', mcp: 'MCP', 'my-feed': 'My feed', resets: 'Limit resets', privacy: 'Privacy', contact: 'Contact' };
+const SECTIONS = { tools: 'Tools', models: 'Models', companies: 'Companies', news: 'News', compare: 'Compare', learn: 'Learn', local: 'Run AI locally', skills: 'Agent skills', mcp: 'MCP servers', 'my-feed': 'My feed', resets: 'Limit resets', privacy: 'Privacy', contact: 'Contact' };
 function breadcrumbs(path, crumbs) {
   const top = path.split('/')[0];
   const trail = crumbs || (SECTIONS[top] && path === `${top}/` ? [[SECTIONS[top], path]] : null);
@@ -317,7 +323,7 @@ function layout({ root, path, title, description, body, jsonld, crumbs, og, ogFi
 <meta name="robots" content="${noindex ? 'noindex, follow' : 'max-image-preview:large, max-snippet:-1'}">
 <meta name="pw-generated" content="${snap.generatedAt}">
 <link rel="canonical" href="${canonical}">
-<meta name="theme-color" content="#121211">
+<meta name="theme-color" content="#0f212b">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="${SITE_NAME}">
 <meta property="og:title" content="${esc(title)}">
@@ -342,6 +348,7 @@ ${VERIFY.split(',').filter(Boolean).map((v) => `<meta name="google-site-verifica
 <meta name="mobile-web-app-capable" content="yes">
 <link rel="alternate" type="application/rss+xml" title="${SITE_NAME} — all AI IDE & CLI updates" href="${root}feed.xml">
 <link rel="preload" href="${root}fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="${root}fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="${root}assets/styles.css?v=${ASSET_V}">
 ${ADS.client ? `<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${esc(ADS.client)}" crossorigin="anonymous"></script>` : ''}
 <script>try{const t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t;else if(matchMedia('(prefers-color-scheme: light)').matches)document.documentElement.dataset.theme='light'}catch(e){}</script>
@@ -1446,6 +1453,27 @@ const catTabs = (withCounts = true) => `<div class="tabs" role="tablist" aria-la
   ${trending.length ? `<button role="tab" aria-selected="false" data-cat="trending">↗ Trending${withCounts ? ` <i>${trending.length}</i>` : ''}</button>` : ''}
 </div>`;
 
+// The release tape: the last 14 days as columns, one logo per tool that shipped that day.
+function releaseTape(items, root) {
+  const DAYS = 14;
+  const today = Date.parse(dayKey(snap.generatedAt));
+  const days = Array.from({ length: DAYS }, (_, i) => new Date(today - (DAYS - 1 - i) * DAY).toISOString().slice(0, 10));
+  const byDay = new Map(days.map((d) => [d, new Map()]));
+  // Items run newest first, so the first one seen per tool and day is that day's latest.
+  for (const i of items) {
+    if (i.kind === 'blog') continue;
+    const day = byDay.get(dayKey(i.date));
+    if (day && !day.has(i.toolId)) day.set(i.toolId, i);
+  }
+  const shipDays = {};
+  for (const day of byDay.values()) for (const id of day.keys()) shipDays[id] = (shipDays[id] || 0) + 1;
+  const label = (d, i) => (i === DAYS - 1 ? 'Today' : `${new Date(d).toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' })} ${+d.slice(8)}`);
+  return `<ol class="tape-days">${days.map((d, i) => `<li class="tape-day"><div class="tape-stack">${[...byDay.get(d).values()].reverse().map((it, n) => {
+    const t = byId[it.toolId], page = relPathById.get(it.id), what = it.version || it.title;
+    return `<a href="${root}${page || `tools/${t.id}/`}" data-tool="${t.id}" data-name="${esc(t.name)}" data-what="${esc(what.slice(0, 60))}"${it.version ? ' data-ver' : ''} data-days="${shipDays[t.id]}" aria-label="${esc(`${t.name} ${what}, ${fmtDate(it.date)}`)}" style="--d:${i};--n:${n}">${icon(t, root, 'xs')}</a>`;
+  }).join('')}</div><small>${label(d, i)}</small></li>`).join('')}</ol>`;
+}
+
 // ── pages ─────────────────────────────────────────────────
 function indexPage() {
   const root = '';
@@ -1457,26 +1485,25 @@ function indexPage() {
 
   const body = `
 <section class="hero wrap">
-  <div class="dateline"><span>${new Date(NOW).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' })}</span><span><span class="dot"></span>Updated ${time(snap.generatedAt, 'live-ago')}</span><span>${tools.length} tools on the wire</span></div>
+  <div class="dateline"><span>${new Date(NOW).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' })}</span><span><span class="dot"></span>Updated ${time(snap.generatedAt, 'live-ago')}</span></div>
   <div class="hero-grid">
-    <div>
-      <h1>AI coding tool news <em>&amp; release notes.</em></h1>
-      <p class="lede">Track AI IDE updates, coding-agent releases, model launches, pricing changes and security alerts for Cursor, Claude Code, Codex, Gemini CLI, Copilot and more — linked to official sources.</p>
-      ${topicLinks(root)}
-      <nav class="jump" aria-label="Go straight to">
-        <a href="#versions" data-focus="q"><b>Latest version</b><small>of a specific tool</small></a>
-        ${news.length ? '<a href="#news"><b>Important news</b><small>launches, pricing, security</small></a>' : ''}
-        <a href="#models"><b>New models</b><small>prices &amp; context windows</small></a>
-        <a href="#feed"><b>Every update</b><small>the full release feed</small></a>
-      </nav>
-    </div>
-    <dl class="stats hero-stats">
-      <div><dt>Tools tracked</dt><dd>${tools.length}${trending.length ? `<small> ${trending.length} trending</small>` : ''}</dd></div>
-      <div><dt>Updates, last 7 days</dt><dd>${weekUpdates}</dd></div>
-      <div><dt>Tools shipped in 24h</dt><dd>${shippedToday}</dd></div>
-      <div><dt>HN threads, 60 days</dt><dd>${snap.discussions.length}</dd></div>
-    </dl>
+    <h1>AI coding tool news <em>&amp; release notes</em></h1>
+    <p class="lede">Track AI IDE updates, coding-agent releases, model launches, pricing changes and security alerts for Cursor, Claude Code, Codex, Gemini CLI, Copilot and more, linked to official sources.</p>
   </div>
+  <div class="tape" id="tape">
+    <div class="tape-top">
+      <p><b>${weekUpdates} updates this week</b> from ${tools.length} tracked tools. <b>${shippedToday} tools</b> shipped in the last 24 hours.</p>
+      <p class="tape-read" aria-hidden="true">Each logo is a release. Point at one to see its rhythm.</p>
+    </div>
+    ${releaseTape(recent, root)}
+  </div>
+  <nav class="jump" aria-label="Go straight to">
+    <a href="#versions" data-focus="q"><b>Latest version</b><small>of a specific tool</small></a>
+    ${news.length ? '<a href="#news"><b>Important news</b><small>launches, pricing, security</small></a>' : ''}
+    <a href="#models"><b>New models</b><small>prices &amp; context windows</small></a>
+    <a href="#feed"><b>Every update</b><small>the full release feed</small></a>
+  </nav>
+  ${topicLinks(root)}
 </section>
 
 
@@ -1796,7 +1823,7 @@ function toolTopicPage(category) {
   <p>Updates are collected automatically from each tool's configured official sources. A version can be missing or delayed when a feed is unavailable; this directory does not independently test every release. <a href="${root}contact/">Report a missing tool or correction</a>.</p>
 </section>`;
   return layout({
-    root, path, active: 'tools', title: `${topic.title}: Updates & Release Notes | ${SITE_NAME}`,
+    root, path, active: `tools/${category}`, title: `${topic.title}: Updates & Release Notes | ${SITE_NAME}`,
     description: topic.description,
     crumbs: [['Tools', 'tools/'], [topic.title, path]],
     jsonld: { '@type': 'CollectionPage', name: `${topic.title} release tracker`, url: `${SITE_URL}/${path}`,
@@ -2067,8 +2094,7 @@ function ecoCard(r, type, i) {
 
 function registryList(reg) {
   return `<aside class="side"><div class="side-card">
-    <p class="eyebrow">Official MCP Registry</p>
-    <h2>Just published</h2>
+    <h2>Just published to the MCP Registry</h2>
     <p class="muted small">${reg.total.toLocaleString('en-US')}${reg.capped ? '+' : ''} servers published or updated on <a href="https://registry.modelcontextprotocol.io" target="_blank" rel="noopener">the official registry</a> in the last ${reg.days === 1 ? '24 hours' : `${reg.days} days`}. Newest first.</p>
     <ol class="reg">${reg.servers.slice(0, 30).map((s) => `<li data-fields="${fieldsOf(s.title, s.description || '').join(' ')}" data-text="${esc(`${s.title} ${s.name} ${s.description || ''}`.toLowerCase())}">
       <div class="reg-top"><a href="${esc(registryPath(s).slice('mcp/'.length))}">${esc(s.title)}</a><code>${esc(s.version)}</code></div>
@@ -2365,7 +2391,7 @@ ${banner()}
       ${d?.contributors?.length ? `<div class="side-card"><p class="eyebrow">People</p><h2>Contributors</h2><ul class="ed-people">${d.contributors.map((p, i) => `<li style="--i:${i}"><a href="https://github.com/${esc(p.login)}" target="_blank" rel="noopener" title="${esc(p.login)} · ${p.n.toLocaleString('en-US')} commits"><img class="skel" src="${esc(avatar(p.avatar, 64))}" alt="${esc(p.login)}" width="32" height="32" loading="lazy" decoding="async"></a></li>`).join('')}</ul></div>` : ''}
       ${ad('side')}
       ${related.length ? `<div class="side-card"><p class="eyebrow">Alternatives</p><h2>Related ${isMcp ? 'servers' : 'skills'}</h2>${relatedList(related, root)}</div>` : ''}
-      ${sameOwner.length ? `<div class="side-card"><p class="eyebrow">More from</p><h2>${esc(r.owner)}</h2>${relatedList(sameOwner, root)}</div>` : ''}
+      ${sameOwner.length ? `<div class="side-card"><h2>More from ${esc(r.owner)}</h2>${relatedList(sameOwner, root)}</div>` : ''}
     </aside>
   </div>
 </section>`;
@@ -2671,7 +2697,7 @@ function ocSections(root) {
 </section>
 
 <section id="trends" class="wrap section lb">
-  <div class="section-head"><div><p class="eyebrow">Trends · ${esc(span)}</p><h2>How the mix is shifting</h2></div><p class="muted small section-note">Daily totals for today's top models; everything else is grouped as Other. Hover a bar for the exact figure.</p></div>
+  <div class="section-head"><div><h2>How the mix is shifting</h2></div><p class="muted small section-note">${esc(span)}. Daily totals for today's top models; everything else is grouped as Other. Hover a bar for the exact figure.</p></div>
   ${ocTabs('oct', 'Trend chart', [
     { id: 'tokens', name: 'Tokens', title: 'Daily tokens', desc: 'Tokens served per day, by model', html: ocStacked(tok.days, tok.keys, { label: 'Daily tokens by model', names: ocName }) },
     { id: 'users', name: 'Unique users', title: 'Daily unique users', tone: 'k-release', desc: 'Approximate distinct OpenCode users per day, by model', html: ocStacked(users.days, users.keys, { label: 'Daily unique users by model', names: ocName }) },
@@ -2865,7 +2891,7 @@ const pwa = async () => {
   await out('manifest.webmanifest', JSON.stringify({
     id: '/', name: `${SITE_NAME}: AI News & Models`, short_name: SITE_NAME,
     description: 'Live AI news, model launches, benchmarks and coding-tool updates.',
-    start_url: '/', scope: '/', display: 'standalone', background_color: '#121211', theme_color: '#121211',
+    start_url: '/', scope: '/', display: 'standalone', background_color: '#0f212b', theme_color: '#0f212b',
     categories: ['news', 'developer', 'productivity'],
     icons: [
       { src: '/icons/pwa-192.png', sizes: '192x192', type: 'image/png' },
