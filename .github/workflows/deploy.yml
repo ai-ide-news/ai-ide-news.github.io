@@ -55,6 +55,8 @@ jobs:
           ADSENSE_CLIENT: ${{ vars.ADSENSE_CLIENT }}
           ADSENSE_SLOT_SIDE: ${{ vars.ADSENSE_SLOT_SIDE }}
           ADSENSE_SLOT_INLINE: ${{ vars.ADSENSE_SLOT_INLINE }}
+          ADSTERRA_NATIVE_SRC: ${{ vars.ADSTERRA_NATIVE_SRC }}
+          ADSTERRA_SIDE_SRC: ${{ vars.ADSTERRA_SIDE_SRC }}
           CF_ANALYTICS_TOKEN: ${{ vars.CF_ANALYTICS_TOKEN }}
           FEED_PROXY: ${{ vars.FEED_PROXY }}   # optional: My feed outside sources (worker/)
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}   # README lookups when resolving new logos
@@ -62,11 +64,13 @@ jobs:
       - name: Validate built search metadata and sitemap
         if: env.QUICK != '1' || steps.fetch.outputs.changed == 'true'
         run: npm run check:seo
-      - name: Validate AdSense publisher and ads.txt
+      - name: Validate ad configuration and ads.txt
         if: env.QUICK != '1' || steps.fetch.outputs.changed == 'true'
         run: npm run check:ads
         env:
           ADSENSE_CLIENT: ${{ vars.ADSENSE_CLIENT }}
+          ADSTERRA_NATIVE_SRC: ${{ vars.ADSTERRA_NATIVE_SRC }}
+          ADSTERRA_SIDE_SRC: ${{ vars.ADSTERRA_SIDE_SRC }}
       - name: Pick new releases to announce
         if: env.QUICK != '1' || steps.fetch.outputs.changed == 'true'
         run: |

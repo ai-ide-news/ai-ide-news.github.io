@@ -876,6 +876,8 @@ body.has-tray .live-toast { bottom: calc(var(--tabh) + 84px); }
 .ad-label { margin: 0 0 6px; font: 11px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); }
 .ad-ph { display: grid; place-items: center; height: 250px; border: 1px dashed var(--line-2); font: 12px var(--mono); color: var(--ink-3); }
 .ad-inline .ad-ph { height: 90px; }
+.ad-side .ad-box { display: flex; justify-content: center; align-items: flex-start; min-height: 250px; max-width: 100%; overflow: hidden; }
+.ad-native { overflow: hidden; }
 
 /* Nonblocking ad-support notice: stays in the document flow, never covers content. */
 .adwall { padding: 16px; background: var(--bg); border-top: 1px solid var(--line); }

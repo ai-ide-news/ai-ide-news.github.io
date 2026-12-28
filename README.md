@@ -54,6 +54,15 @@ npm run check:ads
 
 AdSense's **Ads.txt status** is separate from **Approval status**. If the live `/ads.txt` returns the correct publisher but AdSense still says “Not found”, open the custom domain in AdSense → Sites and request an ads.txt update/check if offered. Google must recrawl it; neither a deployment nor this check grants site approval.
 
+### Adsterra
+
+Adsterra units are configured with optional repository variables:
+
+- `ADSTERRA_NATIVE_SRC` — Native Banner script URL (`https://.../<code>/<32-hex-key>`). Rendered at most once per page at the first inline/banner slot so container IDs stay unique.
+- `ADSTERRA_SIDE_SRC` — 300×250 sidebar iframe script URL (`https://.../<code>/<32-hex-key>`).
+
+When set, Adsterra takes precedence over AdSense for those placements and `npm run check:ads` verifies the built homepage scripts, sidebar key, single native container, and absence of leftover `<!--ad:...-->` markers.
+
 ## My feed
 
 `/my-feed/` lets each reader build their own stream: pick tools from the catalog (releases & changelogs), toggle the curated news / Hacker News, and add any outside source — an RSS/Atom/JSON feed, a website (its feed is auto-discovered), a YouTube channel (`yt:@handle` or URL), a subreddit (`r/name`), a Bluesky profile, a Mastodon account (`@user@host`), or an Instagram / X profile. Picks are stored in the browser (localStorage) and can be shared with a link; there are no accounts.

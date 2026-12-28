@@ -20,6 +20,7 @@ import { ogSvg, ogPng } from './og.mjs';
 import { readDetails, detailKey } from './eco-details.mjs';
 import { TOOL_TOPICS, topicPath, toolDescription } from './seo.mjs';
 import { adsenseClient, adsTxt } from './adsense.mjs';
+import { adsterraConfig, adsterraUnit, resolveAdMarkers } from './adsterra.mjs';
 import { RESET_SOURCES, resetStats } from './resets.mjs';
 import { DEEPSEEK_PRICING } from '../src/deepseek-clock.js';
 
@@ -43,9 +44,10 @@ const ADS = {
 const CF_BEACON = (process.env.CF_ANALYTICS_TOKEN || '').trim();
 // Cloudflare Worker (worker/) that reads users' own sources for the My feed page; unset hides custom sources.
 const FEED_PROXY = (process.env.FEED_PROXY || '').trim().replace(/\/$/, '');
+const ADSTERRA = adsterraConfig(process.env);
 // Show a nonblocking ad-support notice when ads cannot load. ADWALL=1 previews it locally.
-const ADWALL = !!ADS.client || process.env.ADWALL === '1';
-const PRIVACY_UPDATED = '22 October 2026';
+const ADWALL = !!ADS.client || ADSTERRA.enabled || process.env.ADWALL === '1';
+const PRIVACY_UPDATED = '28 December 2026';
 // Android app (Trusted Web Activity, see play/). sha256 lists the signing-key fingerprints allowed
 // to open the site full-screen: the upload key, plus Play's app-signing key once Play Console shows it.
 const ANDROID_APP = { id: 'io.github.aiidenews.aiticker', sha256: [
@@ -202,11 +204,16 @@ const icon = (t, root, size = 'md') => {
   return `<span class="ticon ticon-${size}${src ? ' has-logo' : ''}${m?.tone ? ` tone-${m.tone}` : ''}"${motion} style="${style}" aria-hidden="true">${art}<b>${esc(t.name[0])}</b></span>`;
 };
 
-// Labelled ad unit; renders nothing until AdSense and that slot are configured.
-const ad = (kind) => ADS.preview ? `<div class="ad ad-${kind}"><p class="ad-label">Advertisement</p><div class="ad-ph">${kind === 'side' ? 'Sidebar ad · 300×250' : 'Banner ad · responsive'}</div></div>` : (!ADS.client || !ADS[kind] ? '' : `<div class="ad ad-${kind}"><p class="ad-label">Advertisement</p><ins class="adsbygoogle" style="display:block" data-ad-client="${esc(ADS.client)}" data-ad-slot="${esc(ADS[kind])}" data-ad-format="${kind === 'side' ? 'rectangle' : 'horizontal'}" data-full-width-responsive="true"></ins><script>(adsbygoogle=window.adsbygoogle||[]).push({})</script></div>`);
+// Labelled ad unit; renders nothing until Adsterra or AdSense and that slot are configured.
+const ad = (kind) => {
+  if (ADS.preview) return `<div class="ad ad-${kind}"><p class="ad-label">Advertisement</p><div class="ad-ph">${kind === 'side' ? 'Sidebar ad · 300×250' : 'Banner ad · responsive'}</div></div>`;
+  if (kind === 'inline' && ADSTERRA.nativeSrc) return '<!--ad:inline-->';
+  if (kind === 'side' && ADSTERRA.sideSrc) return adsterraUnit('side', ADSTERRA);
+  return (!ADS.client || !ADS[kind] ? '' : `<div class="ad ad-${kind}"><p class="ad-label">Advertisement</p><ins class="adsbygoogle" style="display:block" data-ad-client="${esc(ADS.client)}" data-ad-slot="${esc(ADS[kind])}" data-ad-format="${kind === 'side' ? 'rectangle' : 'horizontal'}" data-full-width-responsive="true"></ins><script>(adsbygoogle=window.adsbygoogle||[]).push({})</script></div>`);
+};
 
 // Full-width banner between page sections.
-const banner = () => (ad('inline') && `<div class="wrap">${ad('inline')}</div>`);
+const banner = () => (!ADS.preview && ADSTERRA.nativeSrc ? '<!--ad:banner-->' : (ad('inline') && `<div class="wrap">${ad('inline')}</div>`));
 
 // ── layout ────────────────────────────────────────────────
 // The masthead groups its sections by what you came for; each group opens a small menu.
@@ -298,6 +305,7 @@ function layout({ root, path, title, description, body, jsonld, crumbs, og, ogFi
   const graph = [...(jsonld ? (jsonld['@graph'] || [jsonld]) : []), breadcrumbs(path, crumbs)]
     .filter(Boolean).map(({ '@context': _, ...node }) => node);
   jsonld = graph.length ? { '@context': 'https://schema.org', '@graph': graph } : null;
+  body = resolveAdMarkers(body, ADSTERRA);
   return `<!doctype html>
 <html lang="${lang}" data-theme="dark"${ADWALL ? ' data-adwall' : ''}>
 <head>
@@ -1272,7 +1280,7 @@ function privacyPage() {
   <h2>Analytics</h2>
   <p>We use Cloudflare Web Analytics to count visits. It sets no cookies and doesn't track you across sites; it records things like the page viewed, referrer, country and browser type. See <a href="https://www.cloudflare.com/privacypolicy/" rel="noopener">Cloudflare's privacy policy</a>.</p>
   <h2>Advertising</h2>
-  <p>Ads are served by Google AdSense. Google and its partners may use cookies and device identifiers to show ads, including ads based on your previous visits to this and other sites, and to measure them. You can turn off personalised ads in <a href="https://adssettings.google.com/" rel="noopener">Google's Ad Settings</a>, and read <a href="https://policies.google.com/technologies/ads" rel="noopener">how Google uses data from sites that use its services</a>.</p>
+  <p>Ads may be served by Adsterra and Google AdSense. These networks and their partners may use cookies and device identifiers to show ads, including ads based on your previous visits to this and other sites, and to measure them. Read <a href="https://adsterra.com/privacy-policy/" rel="noopener">Adsterra's privacy policy</a>. For Google, you can turn off personalised ads in <a href="https://adssettings.google.com/" rel="noopener">Google's Ad Settings</a>, and read <a href="https://policies.google.com/technologies/ads" rel="noopener">how Google uses data from sites that use its services</a>.</p>
   <h2>Third-party content</h2>
   <p>Fonts are served from this site, not Google Fonts. Links lead to GitHub, vendor sites, Hacker News and other sources with their own privacy policies.</p>
   <h2>Children</h2>
@@ -1280,7 +1288,7 @@ function privacyPage() {
   <h2>Contact</h2>
   <p>Questions or requests: email <a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a>, or see the <a href="${root}contact/">contact page</a>.</p>
 </section>`;
-  return layout({ root, path: 'privacy/', title: `Privacy Policy | ${SITE_NAME}`, description: `How ${SITE_NAME} and its Android app handle data: no accounts, cookieless analytics, Google AdSense.`, body });
+  return layout({ root, path: 'privacy/', title: `Privacy Policy | ${SITE_NAME}`, description: `How ${SITE_NAME} and its Android app handle data: no accounts, cookieless analytics, Adsterra and Google AdSense.`, body });
 }
 
 // Play's News and Magazines policy needs a findable contact page with an email, on the site and in the app.
