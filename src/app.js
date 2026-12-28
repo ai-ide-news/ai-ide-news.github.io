@@ -1267,7 +1267,15 @@
   let clicked = null;
   document.addEventListener('click', (e) => { clicked = e.target.closest('a[href]'); }, true);
   const nameTool = (url, a) => {
-    if (!a || a.href !== url || $('.tool-head > .ticon-xl')) return;
+    // A model's card picture grows into its page's reveal (and shrinks back on return).
+    const art = a && a.href === url && a.matches('.cover') && $('canvas, svg', a);
+    if (art) {
+      const top = $('.reveal-top');
+      if (top) { top.style.viewTransitionName = 'none'; named.push(top); }
+      art.style.viewTransitionName = 'reveal'; named.push(art);
+      return;
+    }
+    if (!a || a.href !== url || $('.stage .ticon-xl')) return;
     const logo = $('.ticon', a) || $('.ticon', a.closest('.fcard') || a);
     if (logo) { logo.style.viewTransitionName = 'tool-av'; named.push(logo); }
   };

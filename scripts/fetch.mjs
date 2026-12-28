@@ -489,16 +489,18 @@ async function main() {
     } catch (e) { report.push(`⚠ Benchmarks: ${e.message} (kept previous)`); }
   }
 
-  // Artificial Analysis (speed + intelligence indexes): only with a key, at most once a day (free tier is rate-limited).
+  // Artificial Analysis (speed + intelligence indexes): only with a key, on full runs. Those run every 3 hours and
+  // always save the snapshot; an unchanged quick run discards what it fetched, so fetching there would burn the
+  // free tier's 100 requests a day.
   let aa = prev.aa || null;
   const AA_KEY = (process.env.AA_API_KEY || '').trim();
-  if (AA_KEY && (!aa || NOW - Date.parse(aa.fetchedAt) > DAY)) {
+  if (AA_KEY && !QUICK) {
     try {
       const list = await fetchAA(AA_KEY);
       aa = { fetchedAt: new Date(NOW).toISOString(), models: list };
       report.push(`✓ Artificial Analysis    ${list.length} models`);
     } catch (e) { report.push(`⚠ Artificial Analysis: ${e.message} (kept previous)`); }
-  }
+  } else if (!QUICK) report.push('⚠ Artificial Analysis: no AA_API_KEY (kept previous)');
 
   // OpenCode usage data (one small request; the source re-aggregates hourly).
   let opencode = prev.opencode || null;

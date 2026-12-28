@@ -23,6 +23,7 @@ import { adsenseClient, adsTxt } from './adsense.mjs';
 import { adsterraConfig, adsterraUnit, resolveAdMarkers } from './adsterra.mjs';
 import { RESET_SOURCES, resetStats } from './resets.mjs';
 import { DEEPSEEK_PRICING } from '../src/deepseek-clock.js';
+import { brandTheme, coverArt, coverVars, dialSvg, houseScene, modelScene, modelTheme, revealArt, sectionTheme } from './themes.mjs';
 
 const ROOT = new URL('../', import.meta.url);
 const DIST = new URL('dist/', ROOT);
@@ -295,7 +296,58 @@ const ogIcon = (id) => {
   return { mono: !!m.mono, href: `data:${type};base64,${readFileSync(new URL(`data/icons/${m.file}`, ROOT)).toString('base64')}` };
 };
 
-function layout({ root, path, title, description, body, jsonld, crumbs, og, ogFile, noindex = false, active = '', lang = 'en', locale = 'en_US', alternates = null }) {
+// The colour each section opens on: [field, text]. Company, model and tool pages bring their own theme instead.
+const SECTION_FIELDS = {
+  tools: ['#ff6b35', '#0f212b'], news: ['#f2c14e', '#0f212b'], models: ['#17414f', '#eaf3f7'], companies: ['#d5e3ea', '#0f212b'], compare: ['#9fd0a8', '#0f212b'],
+  resets: ['#ffb38f', '#0f212b'], learn: ['#c3b1e6', '#0f212b'], local: ['#ffd89a', '#0f212b'], skills: ['#9cc3ea', '#0f212b'], mcp: ['#7fd1c7', '#0f212b'], myfeed: ['#f3a7b5', '#0f212b'],
+};
+
+// The coloured panel every inner page opens on (src/styles.css, "stages"). `head` is the text side, `art` the picture side.
+const crumbNav = (root, crumbs) => (crumbs.length ? `<nav class="crumbs" aria-label="Breadcrumb"><a href="${root}">Home</a>${crumbs.map(([n, p]) => `<span>/</span>${p == null ? `<span>${esc(n)}</span>` : `<a href="${root}${p}">${esc(n)}</a>`}`).join('')}</nav>` : '');
+
+// A name set the way its maker sets it: GPT's number apart from its name, Claude on two lines, Haiku along its ink line.
+function revealTitle(name, scene) {
+  if (scene === 'ink') {
+    const n = name.length, mid = (n - 1) / 2;
+    return `<h1 class="arc" aria-label="${esc(name)}"><span aria-hidden="true">${[...name].map((ch, i) => `<i style="--k:${((i - mid) / Math.max(mid, 1)).toFixed(3)}">${ch === ' ' ? '&nbsp;' : esc(ch)}</i>`).join('')}</span></h1>`;
+  }
+  const gpt = /^(GPT-[\d.]+) (.+)$/.exec(name), claude = /^(Claude) (.+)$/.exec(name);
+  return `<h1${gpt ? ' class="pair"' : ''}>${gpt ? `<small>${gpt[1]}</small> <span>${esc(gpt[2])}</span>` : claude ? `${claude[1]} <br>${esc(claude[2])}` : esc(name)}</h1>`;
+}
+// A brand page opens on its maker's reveal: the scene fills the screen with the name, maker and buttons in it;
+// everything else in `head` moves below it, onto the scene's own ground colour.
+function reveal({ root, crumbs, color, head, after, cls, h1, scene, title }) {
+  const take = (re) => { const x = re.exec(head)?.[0] || ''; head = head.replace(x, ''); return x; };
+  const by = take(/<p class="stage-by">[\s\S]*?<\/p>/), links = take(/<div class="tool-links">[\s\S]*?<\/div>/);
+  const name = title ? (take(/<h1>[\s\S]*?<\/h1>/), revealTitle(title, scene.scene)) : take(/<h1>[\s\S]*?<\/h1>/).replace(/<span class="typed">([\s\S]*?)<\/span>/, '$1');
+  const n = (title || h1).replace(/^GPT-[\d.]+ |^Claude /, '').length;
+  const size = n > 34 ? 'clamp(32px, 4.4vw, 60px)' : n > 22 ? 'clamp(36px, 5.6vw, 80px)' : n > 12 ? 'clamp(42px, 7vw, 104px)' : n > 7 ? 'clamp(50px, 8.6vw, 124px)' : 'clamp(64px, 12vw, 176px)';
+  return `<section class="stage reveal at-${scene.place}${cls ? ` ${cls}` : ''}" style="${color ? `--c:${color};` : ''}--h1:${size}">
+  <div class="reveal-top">${revealArt(scene)}<div class="wrap">${crumbNav(root, crumbs)}<div class="reveal-id">${by}${name}${links}</div></div></div>
+  <div class="wrap reveal-more">${head.trim() ? `<div class="reveal-about">${head}</div>` : ''}${after}</div>
+</section>`;
+}
+
+function stage({ root, crumbs = [], color, head, art = '', artClass = '', after = '', cls = '', h1 = '', scene = null, title = '' }) {
+  if (scene) return reveal({ root, crumbs, color, head, after, cls, h1, scene, title });
+  // Long names step down in size so they keep to two or three lines.
+  const size = h1.length > 34 ? 'clamp(34px, 4vw, 52px)' : h1.length > 20 ? 'clamp(38px, 5.2vw, 70px)' : h1.length > 11 ? 'clamp(42px, 6.6vw, 90px)' : 'clamp(48px, 8vw, 112px)';
+  return `<section class="stage${art ? '' : ' stage-solo'}${cls ? ` ${cls}` : ''}" style="${color ? `--c:${color};` : ''}--h1:${size}">
+  <div class="wrap">
+    ${crumbNav(root, crumbs)}
+    <div class="stage-grid"><div class="stage-id">${head}</div>${art ? `<div class="stage-art${artClass ? ` ${artClass}` : ''}">${art}</div>` : ''}</div>
+    ${after}
+  </div>
+</section>`;
+}
+// Index pages write a plain .hero-sm section; it becomes a stage here, with the picture the page passes to layout().
+const onStage = (body, art) => body.replace(/<section class="wrap hero hero-sm">([\s\S]*?)<\/section>/, (_, head) => stage({ root: '', head: head.replace(/\s*<p class="eyebrow">[\s\S]*?<\/p>/, ''), art, cls: 'stage-index', h1: 'x'.repeat(24) }));
+const wall = (list, cls = '') => `<ul class="wall${cls ? ` ${cls}` : ''}">${list.map((x) => `<li>${x}</li>`).join('')}</ul>`;
+const toolWall = (list, root) => wall(list.slice(0, 24).map((t) => `<a href="${root}tools/${t.id}/" title="${esc(t.name)}" aria-label="${esc(t.name)}">${icon(t, root)}</a>`));
+
+function layout({ root, path, title, description, body, jsonld, crumbs, og, ogFile, noindex = false, active = '', lang = 'en', locale = 'en_US', alternates = null, theme = null, stageArt = '' }) {
+  body = onStage(body, stageArt);
+  if (!theme && body.includes('class="stage')) theme = sectionTheme(...(SECTION_FIELDS[active.split('/')[0]] || SECTION_FIELDS.companies));
   const canonical = `${SITE_URL}/${path}`;
   let ogImage = `${SITE_URL}/og.png`, ogAlt = `${SITE_NAME}: live AI IDE &amp; coding CLI updates`;
   if (ogFile) { ogImage = `${SITE_URL}/${ogFile}`; ogAlt = esc(title); } // reuse another page's card
@@ -323,7 +375,7 @@ function layout({ root, path, title, description, body, jsonld, crumbs, og, ogFi
 <meta name="robots" content="${noindex ? 'noindex, follow' : 'max-image-preview:large, max-snippet:-1'}">
 <meta name="pw-generated" content="${snap.generatedAt}">
 <link rel="canonical" href="${canonical}">
-<meta name="theme-color" content="#0f212b">
+<meta name="theme-color" content="${theme?.field || '#0f212b'}">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="${SITE_NAME}">
 <meta property="og:title" content="${esc(title)}">
@@ -348,8 +400,9 @@ ${VERIFY.split(',').filter(Boolean).map((v) => `<meta name="google-site-verifica
 <meta name="mobile-web-app-capable" content="yes">
 <link rel="alternate" type="application/rss+xml" title="${SITE_NAME} — all AI IDE & CLI updates" href="${root}feed.xml">
 <link rel="preload" href="${root}fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="${root}fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="${root}fonts/${theme?.font || 'archivo-latin.woff2'}" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="${root}assets/styles.css?v=${ASSET_V}">
+${theme ? `<style>${theme.css}</style>` : ''}
 ${ADS.client ? `<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${esc(ADS.client)}" crossorigin="anonymous"></script>` : ''}
 <script>try{const t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t;else if(matchMedia('(prefers-color-scheme: light)').matches)document.documentElement.dataset.theme='light'}catch(e){}</script>
 ${jsonld ? `<script type="application/ld+json">${JSON.stringify(jsonld).replace(/</g, '\\u003c')}</script>` : ''}
@@ -390,6 +443,7 @@ ${body}
     </div>
   </div>
 </footer>
+${body.includes('class="scene"') ? `<script src="${root}assets/scenes.js?v=${ASSET_V}" defer></script>` : ''}
 <script src="${root}assets/app.js?v=${ASSET_V}" defer></script>
 <script src="${root}assets/seek.js?v=${ASSET_V}" defer></script>
 ${CF_BEACON ? `<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='${esc(JSON.stringify({ token: CF_BEACON }))}'></script>` : ''}
@@ -559,6 +613,10 @@ const companies = (() => {
   return list.sort((a, b) => (b.tools.length + b.models.length) - (a.tools.length + a.models.length) || b.last.localeCompare(a.last));
 })();
 const coPath = (c) => `companies/${c.slug}/`;
+const coTheme = (c) => c.labId || c.slug;
+// A tool wears its maker's theme when the maker has a kit; otherwise its own logo colour sets the page.
+const toolScene = (t) => { const c = coByVendor.get(t.vendor); return c ? houseScene(coTheme(c)) : null; };
+const toolTheme = (t) => { const c = coByVendor.get(t.vendor); return brandTheme(c ? coTheme(c) : t.id, t.color); };
 const coByVendor = new Map(companies.flatMap((c) => c.tools.map((t) => [t.vendor, c])));
 const coByLab = new Map(companies.filter((c) => c.labId).map((c) => [c.labId, c]));
 const coByName = (name) => companies.find((c) => coKey(c.name) === coKey(name));
@@ -587,14 +645,26 @@ const showdownHref = (root, ids) => `${root}models/?vs=${[...new Set(ids)].slice
 const benchRank = (b, v) => ({ rank: 1 + models.filter((x) => (x.bench[b.id] ?? -Infinity) > v).length, of: models.filter((x) => x.bench[b.id] != null).length });
 const modelText = (m) => esc(`${m.name} ${m.lab} ${m.id} ${m.reasoning ? 'reasoning' : ''} ${m.openWeights ? 'open weights' : ''} ${m.free ? 'free' : ''} ${m.modalities.join(' ')}`.toLowerCase());
 
-function modelCard(m, root) {
-  const fresh = NOW - Date.parse(m.date) < 3 * DAY;
-  return `<a class="mcard" href="${root}${modelPath(m)}" style="--c:${m.color}">
-  ${labTile(m, root)}
-  <span class="vcard-name"><strong>${esc(m.name)}</strong>${fresh ? '<span class="fresh" title="Listed in the last 3 days">new</span>' : ''}<small>${esc(m.lab)} · ${tokens(m.context)} context</small></span>
-  <span class="mcard-price" title="USD per million input / output tokens">${m.input === 0 && m.output === 0 ? 'Free' : `${mprice(m.input)} / ${mprice(m.output)}`}<small>per 1M in / out</small></span>
-  <span class="vcard-meta">${time(m.date)}<small>${fmtDate(m.date).replace(/, \d{4}$/, '')}</small></span>
-</a>`;
+// A model as a poster: its cover art, name, release date and price.
+const covers = (list, root) => `<ul class="covers">${list.map((m) => `<li><a class="cover" href="${root}${modelPath(m)}" style="${coverVars(m)}">${coverArt(m)}<strong>${esc(m.name)}</strong><small><span>${fmtDate(m.date).replace(`, ${new Date(NOW).getUTCFullYear()}`, '')}</span><span title="USD per million input / output tokens">${priceLine(m)}</span></small></a></li>`).join('')}</ul>`;
+const coverWall = (list, root) => wall(list.slice(0, 9).map((m) => `<a href="${root}${modelPath(m)}" style="${coverVars(m)}" title="${esc(m.name)}" aria-label="${esc(m.name)}">${coverArt(m)}</a>`), 'wall-covers');
+
+// The model this one follows: same lab and same name apart from the version number, released just before it.
+const familyOf = (m) => `${m.labId} ${m.name.toLowerCase().replace(/\(.*?\)/g, '').replace(/v?\d+(\.\d+)?/, '').replace(/[\s-]+/g, ' ').trim()}`;
+const predecessor = (m) => models.filter((x) => x !== m && x.date < m.date && familyOf(x) === familyOf(m)).sort((a, b) => b.date.localeCompare(a.date))[0];
+function sinceLast(m, prev) {
+  const change = (a, b, lowerBetter) => (a === b || !(a > 0) ? '' : `<i class="${(b > a) !== !!lowerBetter ? 'up' : 'down'}">${b > a ? '+' : '−'}${Math.abs(Math.round((b / a - 1) * 100))}%</i> `);
+  const row = (label, now, was, diff) => `<li><span>${label}</span><b>${now}</b><small>${diff}${now === was ? 'same as before' : `was ${was}`}</small></li>`;
+  // Scores out of 100 change in points; anything else (Elo, dollars, minutes) in percent.
+  const moved = (b) => { const now = m.bench[b.id], was = prev.bench[b.id]; if (!benchVal(b, now).endsWith('%')) return change(was, now); const d = +(parseFloat(benchVal(b, now)) - parseFloat(benchVal(b, was))).toFixed(1); return d ? `<i class="${d > 0 ? 'up' : 'down'}">${d > 0 ? '+' : '−'}${Math.abs(d)} pts</i> ` : ''; };
+  const shared = BENCHMARKS.filter((b) => m.bench[b.id] != null && prev.bench[b.id] > 0)
+    .sort((x, y) => Math.abs(m.bench[y.id] / prev.bench[y.id] - 1) - Math.abs(m.bench[x.id] / prev.bench[x.id] - 1)).slice(0, 5);
+  return `<ul class="since">${[
+    row('Input / 1M tokens', mprice(m.input), mprice(prev.input), change(prev.input, m.input, true)),
+    row('Output / 1M tokens', mprice(m.output), mprice(prev.output), change(prev.output, m.output, true)),
+    m.context && prev.context && row('Context window', tokens(m.context), tokens(prev.context), change(prev.context, m.context)),
+    ...shared.map((b) => row(esc(b.name), benchVal(b, m.bench[b.id]), benchVal(b, prev.bench[b.id]), moved(b))),
+  ].filter(Boolean).join('')}</ul>`;
 }
 
 function modelRow(m, root) {
@@ -616,7 +686,7 @@ function modelsSection(root) {
     <div><p class="eyebrow">Just released</p><h2>New models</h2></div>
     <p class="muted small section-note">The newest models from Anthropic, OpenAI, Google, xAI, DeepSeek, Qwen and other major labs, with context window and API price per million tokens.</p>
   </div>
-  <div class="vgrid mgrid">${models.slice(0, 10).map((m) => modelCard(m, root)).join('')}</div>
+  ${covers(models.slice(0, 10), root)}
   <p class="more-link"><a class="btn ghost" href="${root}models/">All ${models.length} models →</a></p>
 </section>`;
 }
@@ -640,13 +710,14 @@ const LB_TOP = 20;
 // Artificial Analysis rows matched to our models by slug ("claude-opus-5-5", plus effort suffixes like "-max");
 // several efforts of one model keep the best value of each metric.
 const AA_EFFORT = /^(-(reasoning|non-reasoning|thinking|adaptive|minimal|low|medium|high|xhigh|max|\d{4,}))*$/;
-const aaList = snap.aa?.models || [];
+// Data over 14 days old is ignored, so a stalled feed can't freeze the leaderboard: Epoch takes over.
+const aaList = NOW - Date.parse(snap.aa?.fetchedAt) <= 14 * DAY ? snap.aa.models || [] : [];
 const aaFor = Object.fromEntries(models.map((m) => {
   const keys = [benchKey(m.id), m.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')];
   const hits = aaList.filter((a) => keys.some((k) => a.slug === k || (a.slug.startsWith(`${k}-`) && AA_EFFORT.test(a.slug.slice(k.length)))));
   if (!hits.length) return [m.id, null];
   const best = (f, lo) => hits.map((a) => a[f]).filter((v) => v != null).sort((a, b) => (lo ? a - b : b - a))[0] ?? null;
-  return [m.id, { intel: best('intel'), code: best('code'), math: best('math'), speed: best('speed'), price: best('price', true) }];
+  return [m.id, { intel: best('intel'), code: best('code'), speed: best('speed'), price: best('price', true) }];
 }));
 const LOCAL = models.filter((m) => m.openWeights && snap.local?.[m.id]?.total);
 const hasAA = Object.values(aaFor).filter((a) => a?.intel != null).length >= 5;
@@ -677,7 +748,7 @@ function leaderboard(root) {
   const aaCode = hasAA && aaIntel.rows.filter((r) => aaFor[r.m.id]?.code != null).length >= aaIntel.rows.length / 2;
   const views = (hasAA ? [
     aaIntel,
-    aaView('speed', 'Speed', 'hn', 'Median output tokens per second on the first-party API', 'speed'),
+    aaView('speed', 'Speed', 'hn', 'Average output tokens per second', 'speed'),
     aaCode ? aaView('code', 'Coding', 'release', 'Artificial Analysis Coding Index', 'code') : epoch(code),
   ] : [epoch(intel), epoch(code)]).concat(rest.map(epoch)).filter((v) => v.rows.length >= 5);
   if (!views.length) return '';
@@ -688,10 +759,11 @@ function leaderboard(root) {
     { id: 'price', name: 'Price', tone: 'accent', lower: true, desc: `Blended USD per 1M tokens (3:1 input to output) for the top ${pool.length} by intelligence`, fmt: (v) => `$${v < 10 ? v.toFixed(2) : v.toFixed(1)}`, rows: pool.map((m) => ({ m, v: price(m) })).filter((r) => r.v != null).sort((a, b) => a.v - b.v) });
   views.push({ id: 'context', name: 'Context window', tone: 'changelog', desc: `Maximum input tokens for the top ${pool.length} by intelligence`, fmt: tokens, rows: pool.filter((m) => m.context).map((m) => ({ m, v: m.context })).sort((a, b) => b.v - a.v) });
   views[0].first = true;
+  const scoredAt = (hasAA ? snap.aa : snap.benchmarks)?.fetchedAt;
   return `<section id="leaderboard" class="wrap section lb">
   <div class="section-head">
     <div><p class="eyebrow">At a glance</p><h2>Leaderboard</h2></div>
-    <p class="muted small section-note">The top models on each measure${hasAA ? `, with intelligence, ${aaCode ? 'coding, ' : ''}speed and price from <a href="${AA_SOURCE.url}" target="_blank" rel="noopener">${AA_SOURCE.name}</a>` : ''}. Our own index scores (from <a href="${BENCH_SOURCE.url}" target="_blank" rel="noopener">${BENCH_SOURCE.name}</a> results) average each benchmark as a share of the best score any model has reached on it, so 100 would mean best on everything. Click a bar for the model's page.</p>
+    <p class="muted small section-note">The top models on each measure${hasAA ? `, with intelligence, ${aaCode ? 'coding, ' : ''}speed and price from <a href="${AA_SOURCE.url}" target="_blank" rel="noopener">${AA_SOURCE.name}</a>` : ''}. Our own index scores (from <a href="${BENCH_SOURCE.url}" target="_blank" rel="noopener">${BENCH_SOURCE.name}</a> results) average each benchmark as a share of the best score any model has reached on it, so 100 would mean best on everything.${scoredAt ? ` Scores updated ${fmtDate(scoredAt)}.` : ''} A new model appears once it has been independently scored. Click a bar for the model's page.</p>
   </div>
   <div class="lb-body">
     <div class="lb-nav" role="tablist" aria-label="Leaderboard metric" aria-orientation="vertical">
@@ -796,7 +868,7 @@ ${showdown.length ? `<section id="showdown" class="wrap section sd-section" data
   <p class="muted small section-note">Dates are when each model was listed on OpenRouter, usually its launch day. Prices are OpenRouter's USD rate per million tokens; first-party API prices can differ. “Free tier” means a rate-limited free variant exists. Benchmark scores are the best result per model (across reasoning settings and agents) from <a href="${BENCH_SOURCE.url}" target="_blank" rel="noopener">${BENCH_SOURCE.name}'s benchmarking hub</a>, licensed CC BY 4.0${snap.benchmarks?.fetchedAt ? `, updated ${fmtDate(snap.benchmarks.fetchedAt)}` : ''}; “—” means the model hasn't been scored yet.</p>
 </section>`;
   return layout({
-    root, path: 'models/', active: 'models',
+    root, path: 'models/', active: 'models', stageArt: coverWall(models, root),
     og: { kicker: 'Models', title: 'New AI models', sub: 'Benchmarks, context & API pricing', stats: [['Models', String(models.length)], ['Labs', String(labs.length)], ['Newest', models[0].name]] },
     title: `New AI Models — Benchmarks, Context & API Pricing Compared | ${SITE_NAME}`,
     description: `The newest AI models from ${labs.slice(0, 6).map((l) => l[0].lab).join(', ')} and more: ${models.slice(0, 5).map((m) => m.name).join(', ')}. Release dates, context windows and API prices, updated automatically.`,
@@ -972,18 +1044,17 @@ const modelList = (list, root) => `<ul class="similar">${list.map((x) => `<li><a
 function modelPage(m) {
   const root = '../../../';
   const lab = models.filter((x) => x.labId === m.labId);
-  const siblings = lab.filter((x) => x.id !== m.id).slice(0, 8);
+  const siblings = lab.filter((x) => x.id !== m.id).slice(0, 5);
+  const prev = predecessor(m), chart = valueChart(m, root);
   const rivals = models.filter((x) => showdown.includes(x.id) && x.labId !== m.labId);
   const nScores = Object.keys(m.bench).length;
   const metered = (m.providers || []).filter((p) => !p.plan);
   const cheap = metered.length ? { input: Math.min(...metered.map((p) => p.input)), output: Math.min(...metered.map((p) => p.output)) } : null;
   const body = `
-<section class="wrap tool-hero" style="--c:${m.color}">
-  <nav class="crumbs" aria-label="Breadcrumb"><a href="${root}">Home</a><span>/</span><a href="${root}models/">Models</a><span>/</span><a href="${root}${labPath(m.labId)}">${esc(m.lab)}</a><span>/</span><span>${esc(m.name)}</span></nav>
-  <div class="tool-head">
-    ${icon({ id: `lab-${m.labId}`, name: m.lab, color: m.color }, root, 'xl')}
-    <div>
-      <p class="eyebrow"><a class="lab-link" href="${root}${labPath(m.labId)}">${esc(m.lab)}</a> · Released ${fmtDate(m.date)}</p>
+${stage({
+    root, color: m.color, h1: m.name, title: m.name, scene: modelScene(m),
+    crumbs: [['Models', 'models/'], [m.lab, labPath(m.labId)], [m.name]],
+    head: `<p class="stage-by">${labTile(m, root)}<a class="lab-link" href="${root}${labPath(m.labId)}">${esc(m.lab)}</a><span>Released ${fmtDate(m.date)}</span></p>
       <h1>${scrawl(m.name)}</h1>
       ${m.summary ? `<p class="lede">${esc(m.summary)}</p>` : ''}
       <div class="mtags mtags-hero">${modelTags(m)}</div>
@@ -992,27 +1063,30 @@ function modelPage(m) {
         ${nScores ? `<a class="btn" href="${showdownHref(root, [m.id, ...rivals.map((x) => x.id)])}">Compare in showdown →</a>` : ''}
         <a class="btn ghost" href="${esc(m.url)}" target="_blank" rel="noopener">OpenRouter ↗</a>
         <a class="btn ghost" href="${root}${labPath(m.labId)}">All ${esc(m.lab)} models</a>
-      </div>
-    </div>
-  </div>
-  <dl class="stats tool-stats">
+      </div>`,
+    after: `<dl class="stats tool-stats">
     <div><dt>Released</dt><dd>${fmtDate(m.date).replace(/, \d{4}$/, '')}<small> ${new Date(m.date).getUTCFullYear()}</small></dd></div>
     <div><dt>Context window</dt><dd>${tokens(m.context)}${m.maxOutput ? `<small> ${tokens(m.maxOutput)} out</small>` : ''}</dd></div>
     <div><dt>Input / 1M tokens</dt><dd>${mprice(m.input)}${cheap && cheap.input < m.input ? `<small> from ${mprice(cheap.input)}</small>` : ''}</dd></div>
     <div><dt>Output / 1M tokens</dt><dd>${mprice(m.output)}${cheap && cheap.output < m.output ? `<small> from ${mprice(cheap.output)}</small>` : ''}</dd></div>
-  </dl>
-</section>
+  </dl>`,
+  })}
+
+${prev ? `<section class="wrap section">
+  <div class="section-head"><h2>What changed since <a href="${root}${modelPath(prev)}">${esc(prev.name)}</a></h2><p class="muted small section-note">${fmtDate(prev.date)} to ${fmtDate(m.date)}, with the benchmarks that moved most.</p></div>
+  ${sinceLast(m, prev)}
+</section>` : ''}
 
 ${banner()}
 
 <section class="wrap section">
   <div class="feed-layout">
     <div class="feed">
-      <div class="section-head"><div><p class="eyebrow">Where to run it</p><h2>${provCount(m) > 1 ? `${provCount(m)} providers compared` : 'Providers'}</h2></div></div>
-      ${providerTable(m)}
-      ${valueChart(m, root) ? `<div class="section-head dsub"><div><p class="eyebrow">Value</p><h2>Price vs. performance</h2></div></div>${valueChart(m, root)}` : ''}
-      <div class="section-head dsub"><div><p class="eyebrow">Benchmarks</p><h2>${nScores ? `${nScores} benchmark score${nScores === 1 ? '' : 's'}` : 'Benchmark scores'}</h2></div></div>
+      <div class="section-head"><div><h2>${nScores ? `${nScores} benchmark score${nScores === 1 ? '' : 's'}` : 'Benchmark scores'}</h2></div></div>
       ${benchTable(m, root)}
+      ${chart ? `<div class="section-head dsub"><div><h2>Price vs. performance</h2></div></div>${chart}` : ''}
+      <div class="section-head dsub"><div><h2>${provCount(m) > 1 ? `${provCount(m)} providers compared` : 'Providers'}</h2></div></div>
+      ${providerTable(m)}
       <div class="section-head dsub"><div><p class="eyebrow">Specs</p><h2>Details</h2></div></div>
       <dl class="specs">
         <div><dt>Model ID</dt><dd><code>${esc(m.id)}</code></dd></div>
@@ -1033,15 +1107,19 @@ ${banner()}
     <aside class="side">
       ${ad('side')}
       ${lab.length + (retiredByLab[m.labId]?.length || 0) > 1 ? `<div class="side-card"><p class="eyebrow">Release history</p><h2>${esc(m.lab)} timeline</h2>${labTimeline(lab, root, m.id, { w: 340 })}</div>` : ''}
-      ${siblings.length ? `<div class="side-card"><p class="eyebrow">${esc(m.lab)}</p><h2>More from ${esc(m.lab)}</h2>${modelList(siblings, root)}<p class="side-more"><a href="${root}${labPath(m.labId)}">All ${lab.length} ${esc(m.lab)} models →</a></p></div>` : ''}
-      ${rivals.length ? `<div class="side-card"><p class="eyebrow">Rivals</p><h2>Other flagships</h2>${modelList(rivals, root)}</div>` : ''}
+      ${rivals.length ? `<div class="side-card"><h2>Other flagships</h2>${modelList(rivals, root)}</div>` : ''}
     </aside>
   </div>
 </section>
 
+${siblings.length ? `<section class="wrap section">
+  <div class="section-head"><h2>More from ${esc(m.lab)}</h2><a href="${root}${labPath(m.labId)}">All ${lab.length} models</a></div>
+  ${covers(siblings, root)}
+</section>` : ''}
+
 ${banner()}`;
   return layout({
-    root, path: modelPath(m), active: 'models',
+    root, path: modelPath(m), active: 'models', theme: modelTheme(m),
     og: { kicker: `Model · ${m.lab}`, title: m.name, sub: 'Benchmarks & API pricing', stats: [['Context', tokens(m.context)], ['Input / 1M', mprice(m.input)], ['Output / 1M', mprice(m.output)]], icon: ogIcon(`lab-${m.labId}`) },
     crumbs: [['Models', 'models/'], [m.lab, labPath(m.labId)], [m.name, modelPath(m)]],
     title: m.name.length > 24 ? `${m.name}: Benchmarks & Pricing` : `${m.name}: Benchmarks, Context & API Pricing | ${SITE_NAME}`,
@@ -1073,28 +1151,29 @@ function labPage(list) {
   const cadence = list.length > 2 ? span / (list.length - 1) : null;
   const co = COMPANIES[lab] || {};
   const body = `
-<section class="wrap tool-hero" style="--c:${color}">
-  <nav class="crumbs" aria-label="Breadcrumb"><a href="${root}">Home</a><span>/</span><a href="${root}models/">Models</a><span>/</span><span>${esc(lab)}</span></nav>
-  <div class="tool-head">
-    ${icon({ id: `lab-${labId}`, name: lab, color }, root, 'xl')}
-    <div>
-      <p class="eyebrow">AI lab${co.parent ? ` · ${esc(co.parent)}` : ''}${co.founded ? ` · founded ${co.founded}` : ''} · ${list.length} model${list.length === 1 ? '' : 's'} tracked</p>
+${stage({
+    root, color, h1: `${lab} models`, scene: houseScene(labId) || modelScene(newest),
+    crumbs: [['Models', 'models/'], [lab]],
+    head: `<p class="stage-by">${labTile(newest, root)}<span>${co.parent ? `Part of ${esc(co.parent)}` : 'AI lab'}</span>${co.founded ? `<span>Founded ${co.founded}</span>` : ''}<span>${list.length} model${list.length === 1 ? '' : 's'} tracked</span></p>
       <h1>${scrawl(lab)} <em>models</em></h1>
       <p class="lede">Every ${esc(lab)} model on the API today, with release dates, context windows, API prices and benchmark scores. Newest: <a href="${root}${modelPath(newest)}">${esc(newest.name)}</a>, ${ago(newest.date)}.</p>
       <div class="tool-links">
         ${labScored.length ? `<a class="btn" href="${showdownHref(root, labScored.slice(0, 6).map((m) => m.id))}">Compare ${esc(lab)} models →</a>` : ''}
         <a class="btn ghost" href="${root}${coPath(coByLab.get(labId))}">${esc(lab)} profile</a>
         <a class="btn ghost" href="${root}models/">All labs</a>
-      </div>
-    </div>
-  </div>
-  <dl class="stats tool-stats${co.firstModel ? ' stats-5' : ''}">
+      </div>`,
+    after: `<dl class="stats tool-stats${co.firstModel ? ' stats-5' : ''}">
     ${co.firstModel ? `<div><dt>First model</dt><dd>${fmtLaunch(co.firstModel.date)}<small> ${esc(co.firstModel.name)}</small></dd></div>` : ''}
     <div><dt>Models · 30 days</dt><dd>${month.length}<small> of ${list.length}</small></dd></div>
     <div><dt>Latest release</dt><dd>${ago(newest.date)}</dd></div>
     <div><dt>Cheapest input / 1M</dt><dd>${cheapest ? mprice(cheapest.input) : 'Free'}${cheapest ? `<small> ${esc(cheapest.name)}</small>` : ''}</dd></div>
     <div><dt>Largest context</dt><dd>${tokens(biggest.context)}<small> ${esc(biggest.name)}</small></dd></div>
-  </dl>
+  </dl>`,
+  })}
+
+<section class="wrap section">
+  <div class="section-head"><h2>Latest from ${esc(lab)}</h2></div>
+  ${covers(list.slice(0, 10), root)}
 </section>
 
 <section class="wrap section">
@@ -1138,7 +1217,7 @@ ${bests.length ? `<section class="wrap section">
   ${ad('inline')}
 </section>`;
   return layout({
-    root, path: labPath(labId), active: 'models',
+    root, path: labPath(labId), active: 'models', theme: brandTheme(labId, color),
     og: { kicker: 'AI lab', title: `${lab} AI models`, sub: 'Every release & API price', stats: [['Models', String(list.length)], ['Newest', newest.name], ['Released', fmtDate(newest.date)]], icon: ogIcon(`lab-${labId}`) },
     crumbs: [['Models', 'models/'], [lab, labPath(labId)]],
     title: `${lab} AI Models: Releases, Benchmarks & Pricing | ${SITE_NAME}`,
@@ -1165,22 +1244,20 @@ function companyPage(c) {
     && (c.models.length ? x.models.length : x.tools.some((t) => c.tools.some((own) => own.category === t.category)))).slice(0, 8);
   const focus = c.tools.length && c.models.length ? 'AI tools & models' : c.models.length ? 'AI models' : 'AI coding tools';
   const body = `
-<section class="wrap tool-hero" style="--c:${c.color}">
-  <nav class="crumbs" aria-label="Breadcrumb"><a href="${root}">Home</a><span>/</span><a href="${root}companies/">Companies</a><span>/</span><span>${esc(c.name)}</span></nav>
-  <div class="tool-head">
-    ${coTile(c, root, 'xl')}
-    <div>
-      <p class="eyebrow">${c.models.length ? 'AI lab' : 'Company'}${info.parent ? ` · part of ${parent ? `<a class="lab-link" href="${root}${coPath(parent)}">${esc(info.parent)}</a>` : esc(info.parent)}` : ''}${info.founded ? ` · founded ${info.founded}` : ''}</p>
+${stage({
+    root, color: c.color, h1: `${c.name} ${focus}`,
+    // A maker with a known look opens on it; any other on the year its tools have had, around its logo.
+    ...(houseScene(coTheme(c)) ? { scene: houseScene(coTheme(c)) } : { art: `${dialSvg(c.tools.flatMap((t) => t.activity), NOW)}${coTile(c, root, 'xl')}`, artClass: 'stage-dial' }),
+    crumbs: [['Companies', 'companies/'], [c.name]],
+    head: `<p class="stage-by">${coTile(c, root)}<span>${c.models.length ? 'AI lab' : 'Company'}</span>${info.parent ? `<span>Part of ${parent ? `<a class="lab-link" href="${root}${coPath(parent)}">${esc(info.parent)}</a>` : esc(info.parent)}</span>` : ''}${info.founded ? `<span>Founded ${info.founded}</span>` : ''}</p>
       <h1>${scrawl(c.name)} <em>${esc(focus)}</em></h1>
       <p class="lede">Track ${what} from ${esc(c.name)}: ${[...c.tools, ...c.models].slice(0, 3).map((x) => esc(x.name)).join(', ')}. Browse the latest releases${c.models.length ? ', model context windows and API prices' : ', version history and changelogs'} below.</p>
       <div class="tool-links">
         ${c.models.length ? `<a class="btn" href="${root}${labPath(c.labId)}">All ${esc(c.name)} models →</a>` : ''}
         ${c.tools.length === 1 ? `<a class="btn${c.models.length ? ' ghost' : ''}" href="${root}tools/${c.tools[0].id}/">${esc(c.tools[0].name)} changelog →</a>` : ''}
         <a class="btn ghost" href="${root}companies/">All companies</a>
-      </div>
-    </div>
-  </div>
-  <dl class="stats tool-stats${info.founded ? ' stats-5' : ''}">
+      </div>`,
+    after: `<dl class="stats tool-stats${info.founded ? ' stats-5' : ''}">
     ${info.founded ? `<div><dt>Founded</dt><dd>${esc(info.founded)}${info.parent ? `<small> ${esc(info.parent)}</small>` : ''}</dd></div>` : ''}
     <div><dt>Tools tracked</dt><dd>${c.tools.length}</dd></div>
     ${c.models.length ? `<div><dt>Models tracked</dt><dd>${c.models.length}</dd></div>` : `<div><dt>Ships · 90 days</dt><dd>${rel90}</dd></div>`}
@@ -1192,8 +1269,8 @@ function companyPage(c) {
     ${info.owner ? `<div><dt>Owner</dt><dd>${esc(info.owner)}</dd></div>` : ''}
     ${info.holders ? `<div><dt>Notable shareholders</dt><dd><ul>${info.holders.map((h) => ownerChip(h, root)).join('')}</ul></dd></div>` : ''}
   </dl>
-  <p class="credits">Photos and logos via Wikimedia Commons, GitHub and company websites; hover one for its credit.</p>` : ''}
-</section>
+  <p class="credits">Photos and logos via Wikimedia Commons, GitHub and company websites; hover one for its credit.</p>` : ''}`,
+  })}
 
 ${c.tools.length ? `<section class="wrap section">
   <div class="section-head"><div><p class="eyebrow">Products</p><h2>${esc(c.name)} tools</h2></div></div>
@@ -1202,7 +1279,7 @@ ${c.tools.length ? `<section class="wrap section">
 
 ${c.models.length ? `<section class="wrap section">
   <div class="section-head"><div><p class="eyebrow">Models</p><h2>Latest ${esc(c.name)} models</h2></div><p class="muted small section-note"><a href="${root}${labPath(c.labId)}">Full lineup, benchmarks and timeline →</a></p></div>
-  ${modelList(c.models.slice(0, 8), root)}
+  ${covers(c.models.slice(0, 5), root)}
 </section>` : ''}
 
 ${banner()}
@@ -1232,7 +1309,7 @@ ${coNews.length ? `<section class="wrap section">
   ${ad('inline')}
 </section>`;
   return layout({
-    root, path: coPath(c), active: 'companies',
+    root, path: coPath(c), active: 'companies', theme: brandTheme(coTheme(c), c.color),
     og: { kicker: 'Company', title: c.name, sub: 'AI tools, models & latest releases', stats: [c.tools.length && ['Tools', String(c.tools.length)], c.models.length && ['Models', String(c.models.length)], info.founded && ['Founded', String(info.founded)]].filter(Boolean), icon: ogIcon(c.iconId) },
     crumbs: [['Companies', 'companies/'], [c.name, coPath(c)]],
     title: `${c.name} ${focus} & Releases | ${SITE_NAME}`,
@@ -1259,10 +1336,11 @@ function companiesIndexPage() {
 
 ${banner()}
 <section class="wrap section">
-  ${coGrid(companies, root)}
+  <ul class="co-wall">${companies.map((c) => { const th = brandTheme(coTheme(c), c.color); return `<li><a href="${root}${coPath(c)}" style="--c:${c.color};--field:${th.field};--on-field:${th.on}">${coTile(c, root, 'md')}<b>${esc(c.name)}</b><small>${coCounts(c)}</small></a></li>`; }).join('')}</ul>
   ${ad('inline')}
 </section>`;
   return layout({
+    stageArt: wall(companies.slice(0, 24).map((c) => `<a href="${root}${coPath(c)}" title="${esc(c.name)}" aria-label="${esc(c.name)}">${coTile(c, root, 'md')}</a>`)),
     root, path: 'companies/', active: 'companies', title: `AI Companies — Labs & Coding Tool Makers | ${SITE_NAME}`,
     og: { kicker: 'Directory', title: 'AI companies', sub: 'Labs & coding tool makers', stats: [['Companies', String(companies.length)]] },
     jsonld: { '@type': 'ItemList', name: 'AI companies', itemListElement: companies.map((c, i) => ({ '@type': 'ListItem', position: i + 1, name: c.name, url: `${SITE_URL}/${coPath(c)}` })) },
@@ -1426,6 +1504,7 @@ ${banner()}
   const lastLine = RESETS.map((p) => `${p.name} ${fmtDate(p.stats.last.date)}`).join(', ');
   return layout({
     root, path: 'resets/', active: 'resets',
+    stageArt: `<ul class="since-days">${RESETS.map((p) => { const d = Math.floor(Math.max(0, NOW - Date.parse(p.stats.last.date)) / DAY); return `<li>${p.iconT ? icon(p.iconT, root, 'sm') : '<span></span>'}<span>${esc(p.name)}</span><b>${d}<small> day${d === 1 ? '' : 's'}</small></b></li>`; }).join('')}</ul>`,
     title: `Codex, Claude, Grok, Antigravity & GLM Limit Resets | ${SITE_NAME}`,
     description: `When Codex, Claude Code, Grok, Antigravity and GLM usage limits were last reset (${lastLine}), with days since, average gaps and every announcement.`,
     og: { kicker: 'Limit resets', title: 'AI coding plan limit resets', sub: 'Days since the last reset, and every one on record', stats: RESETS.map((p) => [`${p.name} resets`, String(p.stats.count)]) },
@@ -1613,12 +1692,10 @@ function toolPage(t) {
   const latestPath = latestUpdate && relPathById.get(latestUpdate.id);
 
   const body = `
-<section class="wrap tool-hero" style="--c:${t.color}">
-  <nav class="crumbs" aria-label="Breadcrumb"><a href="${root}">Home</a><span>/</span><a href="${root}tools/">Tools</a><span>/</span><span>${esc(t.name)}</span></nav>
-  <div class="tool-head">
-    ${icon(t, root, 'xl')}
-    <div>
-      <p class="eyebrow">${CATEGORIES[t.category].label} · ${vendorLink(t.vendor, root)}${est(t.vendor)}${t.discovered ? ` · <span class="trend">↗ Trending on GitHub</span>` : ''}</p>
+${stage({
+    root, color: t.color, h1: `${t.name} changelog`, scene: toolScene(t), art:`${dialSvg(t.activity, NOW)}${icon(t, root, 'xl')}`, artClass: 'stage-dial',
+    crumbs: [['Tools', 'tools/'], [t.name]],
+    head: `<p class="stage-by">${toolScene(t) ? icon(t, root) : ''}<b>${vendorLink(t.vendor, root)}</b><span>${CATEGORIES[t.category].label}${est(t.vendor)}</span>${t.discovered ? '<span>Trending on GitHub</span>' : ''}</p>
       <h1>${scrawl(t.name)} <em>changelog</em></h1>
       <p class="lede">${esc(t.blurb)}</p>
       ${latestUpdate ? `<p class="release-answer">${ver ? `Latest tracked ${esc(t.name)} version: <strong>${esc(ver)}</strong>` : `Latest tracked ${esc(t.name)} update: <strong>${esc(latestUpdate.title)}</strong>`}, released ${fmtDate(latestUpdate.date)}. ${latestPath ? `<a href="${root}${latestPath}">Read the release notes</a> · ` : ''}<a href="${esc(latestUpdate.url)}" rel="noopener">Official source ↗</a></p>` : ''}
@@ -1628,18 +1705,16 @@ function toolPage(t) {
         ${t.meta.repoUrl ? `<a class="btn ghost" href="${esc(t.meta.repoUrl)}" target="_blank" rel="noopener">GitHub ↗</a>` : ''}
         ${t.id === 'opencode' && oc ? `<a class="btn ghost" href="#usage">Model usage data ↓</a>` : ''}
         ${snap.x?.handles?.[t.id]?.handle ? `<a class="btn ghost" href="https://x.com/${esc(snap.x.handles[t.id].handle)}" target="_blank" rel="noopener">𝕏 @${esc(snap.x.handles[t.id].handle)} ↗</a>` : ''}
-      </div>
-    </div>
-  </div>
-  <dl class="stats tool-stats${first ? ' stats-5' : ''}">
+      </div>`,
+    after: `<dl class="stats tool-stats${first ? ' stats-5' : ''}">
     ${first ? `<div title="${esc(first.note)}"><dt>First released</dt><dd>${first.url ? `<a href="${esc(first.url)}" target="_blank" rel="noopener">${fmtLaunch(first.date)}</a>` : fmtLaunch(first.date)}<small> ${launchAgo(first.date)}</small></dd></div>` : ''}
     <div><dt>${ver ? 'Latest version' : 'Latest update'}</dt><dd>${ver ? `<code>${esc(ver)}</code>` : (t.latest ? fmtDate(t.latest.date) : '—')}</dd></div>
     <div><dt>Last shipped</dt><dd>${t.latest ? ago(t.latest.date) : '—'}</dd></div>
     ${t.discovered ? `<div><dt>GitHub stars</dt><dd>${compact(t.meta.stars || 0)}${t.starsPerWeek > 0 ? `<small> +${compact(t.starsPerWeek)}/wk</small>` : ''}</dd></div>` : `<div><dt>Updates · 90 days</dt><dd>${rel90.length}</dd></div>`}
     <div><dt>${avgGap != null ? 'Avg. release gap' : 'GitHub stars'}</dt><dd>${avgGap != null ? `${avgGap < 1 ? '<1' : avgGap.toFixed(1)}<small> days</small>` : (t.meta.stars ? compact(t.meta.stars) : '—')}</dd></div>
   </dl>
-  <div class="tool-spark"><span class="muted small">Weekly activity · ${since ? `since ${since} · ` : ''}${sparkSpan.weeks} weeks</span>${sparkline(t.activity, { weeks: sparkSpan.weeks, w: sparkSpan.weeks * 12, h: 56, since: t.meta.cadenceFrom })}</div>
-</section>
+  <div class="tool-spark"><span class="muted small">Weekly activity · ${since ? `since ${since} · ` : ''}${sparkSpan.weeks} weeks</span>${sparkline(t.activity, { weeks: sparkSpan.weeks, w: sparkSpan.weeks * 12, h: 56, since: t.meta.cadenceFrom })}</div>`,
+  })}
 
 ${banner()}
 
@@ -1667,7 +1742,7 @@ ${t.id === 'opencode' && oc ? ocSections(root) : ''}
 ${banner()}`;
 
   return layout({
-    root, path: `tools/${t.id}/`, active: 'tools',
+    root, path: `tools/${t.id}/`, active: 'tools', theme: toolTheme(t),
     og: { kicker: `${CATEGORIES[t.category]?.short || 'AI coding tool'} · ${t.vendor}`, title: t.name, sub: 'Changelog & latest version', stats: [ver && ['Latest', ver], t.latest && ['Updated', fmtDate(t.latest.date)], ['Updates · 90d', String(rel90.length)]].filter(Boolean), icon: ogIcon(t.id) },
     crumbs: [['Tools', 'tools/'], [t.name, `tools/${t.id}/`]],
     title: `${t.name} Changelog & Release Notes | ${SITE_NAME}`,
@@ -1702,22 +1777,18 @@ function releasePage(t, r, i, list) {
   // Feeds like Codex app title every entry the same; dated titles keep each page unique for search.
   const titleRepeats = !isRelease && list.some((x) => x !== r && x.title === r.title);
   const body = `
-<section class="wrap tool-hero" style="--c:${t.color}">
-  <nav class="crumbs" aria-label="Breadcrumb"><a href="${root}">Home</a><span>/</span><a href="${root}tools/">Tools</a><span>/</span><a href="${root}tools/${t.id}/">${esc(t.name)}</a><span>/</span><span>${esc(isRelease ? label : 'Changelog')}</span></nav>
-  <div class="tool-head">
-    ${icon(t, root, 'xl')}
-    <div>
-      <p class="eyebrow">${KIND[r.kind]} · <a href="${root}tools/${t.id}/">${esc(t.name)}</a> · ${vendorLink(t.vendor, root)}</p>
+${stage({
+    root, color: t.color, h1: isRelease ? `${t.name} ${label}` : r.title, scene: toolScene(t), cls: toolScene(t) ? 'reveal-sm' : '',
+    crumbs: [['Tools', 'tools/'], [t.name, `tools/${t.id}/`], [isRelease ? label : 'Changelog']],
+    head: `<p class="stage-by">${icon(t, root)}<a class="lab-link" href="${root}tools/${t.id}/">${esc(t.name)}</a><span>${KIND[r.kind]} by ${vendorLink(t.vendor, root)}</span></p>
       <h1>${isRelease ? `${scrawl(t.name)} <em>${esc(label)}</em>` : esc(r.title)}</h1>
       <p class="lede">${isRelease ? `What's new in ${esc(t.name)} ${esc(label)}, released` : 'Published'} ${fmtDate(r.date)} (${time(r.date)}).
         ${r === latest ? `<strong class="rel-latest">${isRelease ? 'This is the latest version.' : 'Latest update.'}</strong>` : latest ? `<span class="rel-newer">Newer: <a href="${root}${relPath(t.id, latest)}">${esc(relLabel(latest))}</a> (${fmtDate(latest.date)})</span>` : ''}</p>
       <div class="tool-links">
         <a class="btn" href="${esc(r.url)}" target="_blank" rel="noopener">Official ${isRelease ? 'release notes' : 'post'} ↗</a>
         <a class="btn ghost" href="${root}tools/${t.id}/">${esc(t.name)} changelog</a>
-      </div>
-    </div>
-  </div>
-</section>
+      </div>`,
+  })}
 
 ${banner()}
 
@@ -1748,7 +1819,7 @@ ${banner()}
 ${banner()}`;
 
   return layout({
-    root, path, active: 'tools', ogFile: `og/tools-${t.id}.png`, noindex: thinRelease(r),
+    root, path, active: 'tools', theme: toolTheme(t), ogFile: `og/tools-${t.id}.png`, noindex: thinRelease(r),
     crumbs: [['Tools', 'tools/'], [t.name, `tools/${t.id}/`], [isRelease ? label : r.title, path]],
     title: isRelease ? `${t.name} ${label} Release Notes — What's New | ${SITE_NAME}` : `${r.title}${titleRepeats ? ` (${fmtDate(r.date)})` : ''} — ${t.name} Changelog | ${SITE_NAME}`,
     description: `${isRelease ? `What's new in ${t.name} ${label}` : `${t.name}: ${r.title}`}, released ${fmtDate(r.date)}. ${plain}`,
@@ -1769,23 +1840,19 @@ function releasesIndexPage(t) {
   const list = archive[t.id];
   const byYear = Map.groupBy(list, (r) => r.date.slice(0, 4));
   const body = `
-<section class="wrap tool-hero" style="--c:${t.color}">
-  <nav class="crumbs" aria-label="Breadcrumb"><a href="${root}">Home</a><span>/</span><a href="${root}tools/">Tools</a><span>/</span><a href="${root}tools/${t.id}/">${esc(t.name)}</a><span>/</span><span>All versions</span></nav>
-  <div class="tool-head">
-    ${icon(t, root, 'xl')}
-    <div>
-      <p class="eyebrow">Release history · ${vendorLink(t.vendor, root)}</p>
+${stage({
+    root, color: t.color, h1: `${t.name} versions`, scene: toolScene(t), cls: 'reveal-sm', art:`${dialSvg(t.activity, NOW)}${icon(t, root, 'xl')}`, artClass: 'stage-dial',
+    crumbs: [['Tools', 'tools/'], [t.name, `tools/${t.id}/`], ['All versions']],
+    head: `<p class="stage-by"><b>${vendorLink(t.vendor, root)}</b></p>
       <h1>${scrawl(t.name)} <em>versions</em></h1>
-      <p class="lede">Every ${esc(t.name)} release and changelog entry tracked by ${SITE_NAME}: ${list.length} so far${list.length ? `, latest <a href="${root}${relPath(t.id, list[0])}">${esc(relLabel(list[0]))}</a> on ${fmtDate(list[0].date)}` : ''}.</p>
-    </div>
-  </div>
-</section>
+      <p class="lede">Every ${esc(t.name)} release and changelog entry tracked by ${SITE_NAME}: ${list.length} so far${list.length ? `, latest <a href="${root}${relPath(t.id, list[0])}">${esc(relLabel(list[0]))}</a> on ${fmtDate(list[0].date)}` : ''}.</p>`,
+  })}
 <section class="wrap section">
   ${[...byYear].map(([y, rs]) => `<div class="section-head"><div><h2>${y}</h2></div><span class="muted small">${rs.length} update${rs.length === 1 ? '' : 's'}</span></div>${relList(t, rs, root)}`).join('')}
 </section>
 ${banner()}`;
   return layout({
-    root, path, active: 'tools', ogFile: `og/tools-${t.id}.png`,
+    root, path, active: 'tools', theme: toolTheme(t), ogFile: `og/tools-${t.id}.png`,
     crumbs: [['Tools', 'tools/'], [t.name, `tools/${t.id}/`], ['All versions', path]],
     title: `${t.name} Version History — All Releases | ${SITE_NAME}`,
     description: `Complete ${t.name} version history: all ${list.length} releases and changelog entries with dates and release notes${list[0] ? `, latest ${relLabel(list[0])} (${fmtDate(list[0].date)})` : ''}.`,
@@ -1823,7 +1890,7 @@ function toolTopicPage(category) {
   <p>Updates are collected automatically from each tool's configured official sources. A version can be missing or delayed when a feed is unavailable; this directory does not independently test every release. <a href="${root}contact/">Report a missing tool or correction</a>.</p>
 </section>`;
   return layout({
-    root, path, active: `tools/${category}`, title: `${topic.title}: Updates & Release Notes | ${SITE_NAME}`,
+    root, path, active: `tools/${category}`, stageArt: toolWall(list, root), title: `${topic.title}: Updates & Release Notes | ${SITE_NAME}`,
     description: topic.description,
     crumbs: [['Tools', 'tools/'], [topic.title, path]],
     jsonld: { '@type': 'CollectionPage', name: `${topic.title} release tracker`, url: `${SITE_URL}/${path}`,
@@ -1849,7 +1916,7 @@ ${banner()}
   ${ad('inline')}
 </section>`;
   return layout({
-    root, path: 'tools/', active: 'tools', title: `All AI IDEs & Coding CLIs — Latest Versions | ${SITE_NAME}`,
+    root, path: 'tools/', active: 'tools', stageArt: toolWall(tools, root), title: `All AI IDEs & Coding CLIs — Latest Versions | ${SITE_NAME}`,
     og: { kicker: 'Directory', title: 'AI IDEs & coding CLIs', sub: 'Latest versions, all in one place', stats: [['Tools tracked', String(tools.length)], ['Checked every', '10 min']] },
     jsonld: { '@type': 'ItemList', name: 'AI IDEs and coding CLIs', itemListElement: tools.map((t, i) => ({ '@type': 'ListItem', position: i + 1, name: t.name, url: `${SITE_URL}/tools/${t.id}/` })) },
     description: 'Browse AI IDEs, terminal coding agents and editor extensions. Check latest versions, official release notes and changelogs, or compare plans and pricing.', body,
@@ -1908,7 +1975,7 @@ function newsPage() {
 ${banner()}
 <section class="wrap section">${newsFilters()}${newsGrid(news, root, Infinity, { feed: true })}<p class="muted nempty" hidden>No stories match these filters.</p>${ad('inline')}</section>`;
   return layout({
-    root, path: 'news/', active: 'news', title: `AI Coding News — Launches, Models, Security & Pricing | ${SITE_NAME}`,
+    root, path: 'news/', active: 'news', stageArt: toolWall([...new Set(news.flatMap((n) => n.toolIds))].map((id) => byId[id]).filter(Boolean), root), title: `AI Coding News — Launches, Models, Security & Pricing | ${SITE_NAME}`,
     og: { kicker: 'News', title: 'AI coding news', sub: 'Launches, models, security & pricing' },
     jsonld: { '@type': 'ItemList', name: 'AI coding news', itemListElement: news.slice(0, 30).map((n, i) => ({ '@type': 'ListItem', position: i + 1, name: n.title, url: n.url })) },
     description: `The important AI IDE and coding-agent news: ${news.slice(0, 4).map((n) => n.title).join(' · ')}`, body,
@@ -1974,7 +2041,7 @@ function myFeedPage() {
 </section>
 <script src="${root}assets/myfeed.js?v=${ASSET_V}" defer></script>`;
   return layout({
-    root, path: 'my-feed/', active: 'myfeed', title: `My feed — Follow Any Source in One Stream | ${SITE_NAME}`,
+    root, path: 'my-feed/', active: 'myfeed', stageArt: `<p class="wall-chips">${['RSS', 'YouTube', 'Reddit', 'Bluesky', 'Mastodon', 'Instagram', 'Websites', 'Hacker News', 'Tool releases'].map((s) => `<a href="#mf-list">${s}</a>`).join('')}</p>`, title: `My feed — Follow Any Source in One Stream | ${SITE_NAME}`,
     og: { kicker: 'My feed', title: 'Follow any source in one stream', sub: 'RSS, YouTube, Reddit, Bluesky & more' },
     description: 'Build your own news feed: follow AI coding tools plus any RSS feed, website, YouTube channel, subreddit, Bluesky, Mastodon or Instagram account, all in one stream.', body,
   });
@@ -1996,7 +2063,7 @@ function learnPage(lang = 'en') {
     });
   }
   return layout({
-    root, path: 'learn/', active: 'learn', alternates: LEARN_ALTS.length > 2 ? LEARN_ALTS : null, title: `How AI Works: Tokens, Context, Agents, MCP & RAG | ${SITE_NAME}`,
+    root, path: 'learn/', active: 'learn', stageArt: `<p class="wall-chips">${LEARN_SECTIONS.slice(0, 16).map(([id, t]) => `<a href="#${id}">${esc(t)}</a>`).join('')}</p>`, alternates: LEARN_ALTS.length > 2 ? LEARN_ALTS : null, title: `How AI Works: Tokens, Context, Agents, MCP & RAG | ${SITE_NAME}`,
     og: { kicker: 'Learn', title: 'How AI actually works', sub: 'Tokens, context, agents, MCP & more' },
     description: 'A plain-language, interactive guide to how AI models work: tokens, context windows, system prompts, cache hits, agents and tool calling, MCP, UTCP, embeddings and RAG, hallucinations, training, mixture of experts, quantization, running models at home and more — with real prices, hands-on demos, technical deep dives and narrated audio in five languages.',
     body,
@@ -2008,7 +2075,7 @@ function learnPage(lang = 'en') {
 function localPage() {
   const root = '../';
   return layout({
-    root, path: 'local/', active: 'local', title: `Run AI Locally: What Can Your PC Run? Calculator & Setup | ${SITE_NAME}`,
+    root, path: 'local/', active: 'local', stageArt: coverWall(LOCAL, root), title: `Run AI Locally: What Can Your PC Run? Calculator & Setup | ${SITE_NAME}`,
     og: { kicker: 'Run AI at home', title: 'What can your computer run?', sub: `${LOCAL.length} open models, sized for your hardware` },
     description: `Check which of ${LOCAL.length} open-weight AI models your GPU, Mac or PC can run, at what quantization and speed — with memory math, tweaks, upgrade advice and copy-paste setup for Ollama, llama.cpp, LM Studio, MLX and vLLM.`,
     body: localBody({ models, local: snap.local || {}, root, esc, modelPath, intel: (m) => aaFor[m.id]?.intel ?? null }),
@@ -2190,6 +2257,7 @@ ${popSection(type)}
 </section>`;
   return layout({
     root, path: cfg.path, active: type, title: cfg.title,
+    stageArt: wall(list.filter((r) => r.avatar).slice(0, 24).map((r) => `<a href="${root}${ecoPath(type, r)}" title="${esc(r.name)}" aria-label="${esc(r.name)}"><img src="${esc(avatar(r.avatar, 128))}" alt="" width="80" height="80" loading="lazy" decoding="async"></a>`)),
     og: { kicker: cfg.eyebrow, title: `Trending ${cfg.eyebrow}`, sub: 'Ranked by GitHub star velocity', stats: [['Repos', String(list.length)]] },
     description: `${cfg.eyebrow}: ${list.slice(0, 6).map((r) => r.name).join(', ')} and ${Math.max(0, list.length - 6)} more trending open-source repos.`,
     jsonld: { '@context': 'https://schema.org', '@type': 'ItemList', name: cfg.eyebrow, itemListElement: list.slice(0, 50).map((r, i) => ({ '@type': 'ListItem', position: i + 1, name: r.name, url: r.url })) },
@@ -2298,22 +2366,17 @@ const tocCard = (rd) => (rd?.toc?.length > 2 ? `<div class="side-card ed-toc"><p
 const factList = (rows) => `<dl class="ed-facts">${rows.filter((r) => r && r[1] != null && r[1] !== '').map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
 
 function edHero({ root, crumbs, color, img, imgRound = false, kicker, name, sub, lede, chips = '', links = [], stats = [] }) {
-  return `<section class="wrap ed-hero" style="--c:${color}">
-  <div class="ed-glow" aria-hidden="true"></div>
-  <nav class="crumbs" aria-label="Breadcrumb"><a href="${root}">Home</a>${crumbs.map(([n, p], i) => `<span>/</span>${i === crumbs.length - 1 ? `<span>${esc(n)}</span>` : `<a href="${root}${p}">${esc(n)}</a>`}`).join('')}</nav>
-  <div class="ed-head">
-    <img class="ed-av skel${imgRound ? ' round' : ''}" src="${esc(img || '')}" alt="" width="88" height="88" decoding="async" style="view-transition-name:eco-av">
-    <div class="ed-id">
-      <p class="eyebrow">${kicker}</p>
+  return stage({
+    root, color, h1: name, cls: 'stage-ed', crumbs: crumbs.map(([n, p], i) => (i === crumbs.length - 1 ? [n] : [n, p])),
+    art: `<img class="stage-av skel${imgRound ? ' round' : ''}" src="${esc((img || '').replace(/([?&]s=)\d+/, '$1400'))}" alt="" width="300" height="300" decoding="async" style="view-transition-name:eco-av">`,
+    head: `<p class="stage-by">${kicker}</p>
       <h1 style="view-transition-name:eco-title">${esc(name)}</h1>
       ${sub ? `<p class="ed-sub">${sub}</p>` : ''}
       ${lede ? `<p class="lede">${esc(lede)}</p>` : ''}
       ${chips ? `<div class="ed-chips">${chips}</div>` : ''}
-      <div class="tool-links">${links.filter(Boolean).join('')}</div>
-    </div>
-  </div>
-  ${stats.length ? `<dl class="stats ed-stats" style="--n:${stats.length}">${stats.map(([k, v, s]) => `<div><dt>${k}</dt><dd>${v}${s ? `<small> ${s}</small>` : ''}</dd></div>`).join('')}</dl>` : ''}
-</section>`;
+      <div class="tool-links">${links.filter(Boolean).join('')}</div>`,
+    after: stats.length ? `<dl class="stats ed-stats" style="--n:${stats.length}">${stats.map(([k, v, s]) => `<div><dt>${k}</dt><dd>${v}${s ? `<small> ${s}</small>` : ''}</dd></div>`).join('')}</dl>` : '',
+  });
 }
 
 const fieldChips = (fields, root, type) => fields.filter((f) => f !== 'general').map((f) => `<a class="ed-chip" href="${root}${ECO[type].path}?field=${f}">${esc(FIELD_NAME[f])}</a>`).join('');
@@ -2396,7 +2459,7 @@ ${banner()}
   </div>
 </section>`;
   return layout({
-    root, path, active: type, ogFile: `og/${cfg.path.replace(/\/$/, '')}.png`,
+    root, path, active: type, theme: brandTheme(null, tintOf(r.id)), ogFile: `og/${cfg.path.replace(/\/$/, '')}.png`,
     crumbs: [[cfg.path === 'mcp/' ? 'MCP' : 'Skills', cfg.path], [r.name, path]],
     title: `${r.name} — ${isMcp ? 'MCP server' : 'Agent Skills'}: install, README & stats | ${SITE_NAME}`,
     description: `${r.description || r.name} ${isMcp ? 'Install it in Claude Code, Codex, Cursor, VS Code or Gemini CLI' : 'Install the skills in Claude Code, Codex, Cursor and more'}; ${compact(r.count)} GitHub stars.`,
@@ -2447,7 +2510,7 @@ ${banner()}
   </div>
 </section>`;
   return layout({
-    root, path, active: 'skills', ogFile: 'og/skills.png', crumbs: [['Skills', 'skills/'], [s.name, path]],
+    root, path, active: 'skills', theme: brandTheme(null, tintOf(s.id)), ogFile: 'og/skills.png', crumbs: [['Skills', 'skills/'], [s.name, path]],
     title: `${s.name} skill — install & SKILL.md | ${SITE_NAME}`,
     description: `${s.description} ${compact(s.installs)} installs. One-line install for Claude Code, Codex, Cursor and other agents.`,
     jsonld: { '@context': 'https://schema.org', '@type': 'SoftwareSourceCode', name: s.name, description: s.description, codeRepository: s.url, url: `${SITE_URL}/${path}`, author: { '@type': 'Person', name: s.owner } },
@@ -2511,7 +2574,7 @@ ${banner()}
   </div>
 </section>`;
   return layout({
-    root, path, active: 'mcp', ogFile: 'og/mcp.png', crumbs: [['MCP', 'mcp/'], [s.name, path]],
+    root, path, active: 'mcp', theme: brandTheme(null, tintOf(s.id)), ogFile: 'og/mcp.png', crumbs: [['MCP', 'mcp/'], [s.name, path]],
     title: `${s.name} MCP server — tools & install | ${SITE_NAME}`,
     description: `${s.description} ${d ? `${d.toolCount} tools. ` : ''}Install in Claude Code, Cursor, VS Code and more.`,
     jsonld: { '@context': 'https://schema.org', '@type': 'SoftwareApplication', name: s.name, description: s.description, applicationCategory: 'DeveloperApplication', url: `${SITE_URL}/${path}` },
@@ -2554,7 +2617,7 @@ ${banner()}
   </div>
 </section>`;
   return layout({
-    root, path, active: 'mcp', ogFile: 'og/mcp.png', noindex: true, crumbs: [['MCP', 'mcp/'], [s.title, path]],
+    root, path, active: 'mcp', theme: brandTheme(null, tintOf(s.name)), ogFile: 'og/mcp.png', noindex: true, crumbs: [['MCP', 'mcp/'], [s.title, path]],
     title: `${s.title} MCP server ${s.version} | ${SITE_NAME}`,
     description: `${s.description || s.title} Published to the official MCP Registry. Install in Claude Code, Codex, Cursor, VS Code or Gemini CLI.`,
     body,
@@ -2821,6 +2884,7 @@ ${oss.length ? `<section class="wrap section">
 </section>` : ''}`;
   return layout({
     root, path: 'compare/', active: 'compare',
+    stageArt: `<ol class="ladder" aria-label="Tools by starting price per month">${[['Free', 0, 0], ['$1–10', .01, 10], ['$11–20', 10.01, 20], ['$21–50', 20.01, 50], ['$51+', 50.01, Infinity]].map(([l, lo, hi]) => [l, rows.filter((r) => (r.from ?? 0) >= lo && (r.from ?? 0) <= hi)]).filter(([, l]) => l.length).map(([l, list]) => `<li><div>${list.map(({ t }) => `<a href="${root}tools/${t.id}/" title="${esc(t.name)}" aria-label="${esc(t.name)}">${icon(t, root, 'sm')}</a>`).join('')}</div><p>${l}</p></li>`).join('')}</ol>`,
     og: { kicker: 'Compare', title: 'AI coding tools pricing', sub: 'Free vs paid plans, side by side', stats: [['Tools compared', String(rows.length)]] },
     title: `AI Coding Tools Pricing Compared — Free vs Paid Plans | ${SITE_NAME}`,
     description: `Compare free and paid plans for ${rows.map((r) => r.t.name).slice(0, 10).join(', ')} and more AI IDEs and coding CLIs. Monthly prices, free tiers and what each plan includes.`,
