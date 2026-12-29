@@ -1,0 +1,28 @@
+# Star ratings for the site (src/ratings.js). Deploy steps, from this folder:
+#   npm install
+#   npx wrangler login
+#   npx wrangler d1 create aiticker-ratings      (put the printed id in database_id below)
+#   npm run migrate
+#   npx wrangler secret put IP_SALT              (a long random string; writes are refused without it)
+#   npm run deploy
+# Then build the site with the Worker's URL as the ratings API base (<html data-ratings="...">).
+name = "aiticker-ratings"
+main = "src/index.js"
+compatibility_date = "2026-10-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "aiticker-ratings"
+database_id = "00000000-0000-0000-0000-000000000000" # placeholder: replace after `wrangler d1 create`
+migrations_dir = "migrations"
+
+[vars]
+# Pages allowed to rate (comma-separated). For local development pass --var ALLOW_LOCALHOST:1
+# (npm run dev does); never set it here.
+ALLOWED_ORIGINS = "https://aiticker.site,https://www.aiticker.site,https://ai-ide-news.github.io"
+# The list of things that can be rated: { "keys": ["tool:...", ...] }
+KEYS_URL = "https://aiticker.site/rate-keys.json"
+
+# Daily purge of old rate-limit rows (writes also purge them as they go).
+[triggers]
+crons = ["17 3 * * *"]

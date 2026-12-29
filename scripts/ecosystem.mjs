@@ -2,6 +2,7 @@
 // Both lists come from the GitHub Search API (real repos, ranked by star velocity like trending tools);
 // the MCP page also lists what was just published to the official MCP Registry.
 import { TOOLS, ECOSYSTEM } from './sources.mjs';
+import { isSuspiciousRepo } from './daily.mjs';
 
 const DAY = 86400e3;
 const iso = (ms) => new Date(ms).toISOString().slice(0, 10);
@@ -65,7 +66,7 @@ function starVelocity(history, now) {
   return days >= 1 ? Math.round(((s1 - s0) / days) * 7) : null;
 }
 
-async function searchKind(type, get, ghHeaders, prev, now, skip = new Set()) {
+async function searchKind(type, get, ghHeaders, prev, now, skip = new Set(), { ledger = null, collector = null, delayMs = 2100 } = {}) {
   const cfg = ECOSYSTEM[type], spec = KINDS[type];
   const base = `stars:>${cfg.minStars} pushed:>${iso(now - cfg.maxIdleDays * DAY)} archived:false fork:false`;
   const known = new Set(TOOLS.filter((t) => t.github).map((t) => t.github.toLowerCase()));
@@ -77,7 +78,7 @@ async function searchKind(type, get, ghHeaders, prev, now, skip = new Set()) {
   const word = type === 'mcp' ? 'mcp' : 'skill';
   const queries = [...spec.queries(base).map((q) => [q, 100]), ...ECOSYSTEM.apps[type].map((a) => [`${a} ${word} in:name,description ${appBase}`, 30, true])];
   for (const [q, per, isApp] of queries) { // sequential and spaced: the Search API allows ~30 req/min
-    if (seen.size) await new Promise((r) => setTimeout(r, 2100));
+    if (seen.size && delayMs > 0) await new Promise((r) => setTimeout(r, delayMs));
     const res = await get(`https://api.github.com/search/repositories?q=${encodeURIComponent(q)}&sort=stars&order=desc&per_page=${per}`, { json: true, headers: ghHeaders() });
     for (const r of res.items || []) { const k = r.full_name.toLowerCase(); seen.set(k, r); if (isApp) niche.add(k); }
   }
@@ -90,12 +91,13 @@ async function searchKind(type, get, ghHeaders, prev, now, skip = new Set()) {
     } catch { /* fall back to the previous entry below */ }
   }
   const today = iso(now);
+  const nowIso = new Date(now).toISOString();
   const prevById = new Map((prev || []).map((d) => [d.id, d]));
   const list = [...seen.values()]
     .filter((r) => {
       const key = r.full_name.toLowerCase();
       if (curatedById.has(key)) return true;
-      if (known.has(key) || deny.has(key) || skip.has(key)) return false;
+      if (known.has(key) || deny.has(key) || skip.has(key) || isSuspiciousRepo(r)) return false;
       return spec.match(`${r.description || ''} ${r.name}`);
     })
     .map((r) => {
@@ -112,20 +114,24 @@ async function searchKind(type, get, ghHeaders, prev, now, skip = new Set()) {
         description: desc, kind: spec.kind(`${desc} ${r.name}`),
         language: r.language || null, license: r.license?.spdx_id && r.license.spdx_id !== 'NOASSERTION' ? r.license.spdx_id : null,
         topics: (r.topics || []).slice(0, 8), count: r.stargazers_count, forks: r.forks_count,
-        createdAt: r.created_at, pushedAt: r.pushed_at, firstSeen: old?.firstSeen || new Date(now).toISOString(),
+        createdAt: r.created_at, pushedAt: r.pushed_at,
+        firstSeen: ledger?.[`repo:${id}`] || old?.firstSeen || nowIso,
         stars, starsPerWeek: velocity, score: velocity ?? Math.round((r.stargazers_count / ageDays) * 7),
       };
     });
   for (const [key, c] of curatedById) {
     if (list.some((r) => r.id === key) || !prevById.has(key)) continue;
     const old = prevById.get(key);
-    list.push({ ...old, ...(c.name ? { name: c.name } : {}), ...(c.description ? { description: c.description } : {}) });
+    list.push({ ...old, firstSeen: ledger?.[`repo:${key}`] || old.firstSeen, ...(c.name ? { name: c.name } : {}), ...(c.description ? { description: c.description } : {}) });
   }
-  return placeCurated(list.sort((a, b) => b.score - a.score).filter((r, i) => i < cfg.max || niche.has(r.id) || curatedById.has(r.id)), curated);
+  const ranked = list.sort((a, b) => b.score - a.score);
+  // Hand uncapped qualifying candidates to the daily ledger before applying the display cap.
+  if (collector) collector[type] = ranked;
+  return placeCurated(ranked.filter((r, i) => i < cfg.max || niche.has(r.id) || curatedById.has(r.id)), curated);
 }
 
 // The official MCP Registry lists servers alphabetically, so read the whole recent window and sort it.
-async function fetchRegistry(get, now) {
+async function fetchRegistry(get, now, collector = null) {
   const since = new Date(now - ECOSYSTEM.mcp.registryDays * DAY).toISOString();
   const out = new Map();
   let cursor = '';
@@ -152,6 +158,7 @@ async function fetchRegistry(get, now) {
     if (!cursor) break;
   }
   const servers = [...out.values()].filter((s) => s.publishedAt).sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
+  if (collector) collector.registry = servers;
   return { fetchedAt: new Date(now).toISOString(), days: ECOSYSTEM.mcp.registryDays, total: servers.length, capped: !!cursor, servers: servers.slice(0, 60) };
 }
 
@@ -189,27 +196,42 @@ async function fetchPopularServers(get) {
 }
 
 /** Returns { skills, mcp, registry, skillsTop, mcpTop }; each part falls back to the previous snapshot on failure. */
-export async function fetchEcosystem({ get, ghHeaders, prev = {}, now, report }) {
+export async function fetchEcosystem({ get, ghHeaders, prev = {}, now = Date.now(), report = [], seen = null, collector = null, delayMs = 2100 }) {
   const out = { ...prev };
   for (const type of ['skills', 'mcp']) {
     try {
       // A skill repo that only mentions MCP in passing stays on the Skills page.
-      const skip = new Set(type === 'mcp' ? (out.skills || []).filter((r) => !/\bmcp server|model context protocol/i.test(r.description)).map((r) => r.id) : []);
-      out[type] = await searchKind(type, get, ghHeaders, prev[type], now, skip);
+      const skillPool = collector?.skills || out.skills || [];
+      const skip = new Set(type === 'mcp' ? skillPool.filter((r) => !/\bmcp server|model context protocol/i.test(r.description)).map((r) => r.id) : []);
+      out[type] = await searchKind(type, get, ghHeaders, prev[type], now, skip, { ledger: seen, collector, delayMs });
       report.push(`✓ ${type === 'mcp' ? 'MCP servers' : 'Agent Skills'}${' '.repeat(type === 'mcp' ? 12 : 11)}${out[type].length} repos`);
-    } catch (e) { report.push(`⚠ ${type === 'mcp' ? 'MCP servers' : 'Agent Skills'}: ${e.message} (kept previous)`); }
+    } catch (e) {
+      collector?.failed?.add(type);
+      report.push(`⚠ ${type === 'mcp' ? 'MCP servers' : 'Agent Skills'}: ${e.message} (kept previous)`);
+    }
   }
   try {
-    out.registry = await fetchRegistry(get, now);
+    out.registry = await fetchRegistry(get, now, collector);
     report.push(`✓ MCP Registry           ${out.registry.total} servers updated in ${out.registry.days} days`);
-  } catch (e) { report.push(`⚠ MCP Registry: ${e.message} (kept previous)`); }
+  } catch (e) {
+    collector?.failed?.add('registry');
+    report.push(`⚠ MCP Registry: ${e.message} (kept previous)`);
+  }
   try {
     out.skillsTop = await fetchPopularSkills(get);
+    if (collector) collector.skillsTop = out.skillsTop;
     report.push(`✓ Most-installed skills  ${out.skillsTop.length} from claude-plugins.dev`);
-  } catch (e) { report.push(`⚠ Most-installed skills: ${e.message} (kept previous)`); }
+  } catch (e) {
+    collector?.failed?.add('skillsTop');
+    report.push(`⚠ Most-installed skills: ${e.message} (kept previous)`);
+  }
   try {
     out.mcpTop = await fetchPopularServers(get);
+    if (collector) collector.mcpTop = out.mcpTop;
     report.push(`✓ Most-used MCP servers  ${out.mcpTop.length} from Smithery`);
-  } catch (e) { report.push(`⚠ Most-used MCP servers: ${e.message} (kept previous)`); }
+  } catch (e) {
+    collector?.failed?.add('mcpTop');
+    report.push(`⚠ Most-used MCP servers: ${e.message} (kept previous)`);
+  }
   return out;
 }

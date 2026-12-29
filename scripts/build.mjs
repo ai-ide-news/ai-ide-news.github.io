@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { Resvg } from '@resvg/resvg-js';
 import { TOOLS, CATEGORIES } from './sources.mjs';
+import { isSuspiciousRepo } from './daily.mjs';
 import { resolveIcons } from './icons.mjs';
 import { resolvePortraits, subjects } from './portraits.mjs';
 import { pricingFor, PRICING_CHECKED } from './pricing.mjs';
@@ -21,6 +22,7 @@ import { readDetails, detailKey } from './eco-details.mjs';
 import { TOOL_TOPICS, topicPath, toolDescription } from './seo.mjs';
 import { adsenseClient, adsTxt } from './adsense.mjs';
 import { adsterraConfig, adsterraUnit, resolveAdMarkers } from './adsterra.mjs';
+import { spotMarker, resolveSpots, openSpot } from './sponsors.mjs';
 import { RESET_SOURCES, resetStats } from './resets.mjs';
 import { DEEPSEEK_PRICING } from '../src/deepseek-clock.js';
 import { brandTheme, coverArt, coverVars, dialSvg, houseScene, modelScene, modelTheme, revealArt, sectionTheme } from './themes.mjs';
@@ -45,10 +47,12 @@ const ADS = {
 const CF_BEACON = (process.env.CF_ANALYTICS_TOKEN || '').trim();
 // Cloudflare Worker (worker/) that reads users' own sources for the My feed page; unset hides custom sources.
 const FEED_PROXY = (process.env.FEED_PROXY || '').trim().replace(/\/$/, '');
+// Ratings Worker (ratings/). Unset → no rating widgets; the list of rateable keys is published either way.
+const RATINGS_API = (process.env.RATINGS_API || '').trim().replace(/\/$/, '');
 const ADSTERRA = adsterraConfig(process.env);
 // Show a nonblocking ad-support notice when ads cannot load. ADWALL=1 previews it locally.
 const ADWALL = !!ADS.client || ADSTERRA.enabled || process.env.ADWALL === '1';
-const PRIVACY_UPDATED = '28 December 2026';
+const PRIVACY_UPDATED = '29 December 2026';
 // Android app (Trusted Web Activity, see play/). sha256 lists the signing-key fingerprints allowed
 // to open the site full-screen: the upload key, plus Play's app-signing key once Play Console shows it.
 const ANDROID_APP = { id: 'io.github.aiidenews.aiticker', sha256: [
@@ -100,6 +104,15 @@ const dayKey = (iso) => iso.slice(0, 10);
 const compact = (n) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : String(n));
 const time = (iso, cls = '') => `<time class="${cls}" datetime="${esc(iso)}" title="${esc(new Date(iso).toUTCString())}">${ago(iso)}</time>`;
 const KIND = { release: 'Release', changelog: 'Changelog', blog: 'Blog', discussion: 'Discussion' };
+
+// What the site found by itself, day by day (scripts/daily.mjs). Newest day first; empty days are skipped.
+const DAILY = (JSON.parse(await readFile(new URL('data/daily.json', ROOT), 'utf8').catch(() => '{}')).days || []).map((d) => ({ ...d, items: (d.items || []).filter((r) => !isSuspiciousRepo(r)) })).filter((d) => d.items.length);
+
+// Every find, kept for good and followed over time (scripts/track.mjs). Shaped like the ecosystem repos below.
+const TRACKED = (JSON.parse(await readFile(new URL('data/tracked.json', ROOT), 'utf8').catch(() => '{}')).items || []).filter((r) => r.repo && r.id.includes('/')).map((r) => ({
+  ...r, tracked: true, kind: { cli: 'cli', app: 'app', skill: 'skill', mcp: 'server' }[r.type], topics: r.topics || [], count: r.count || 0, forks: r.forks || 0,
+  pushedAt: r.pushedAt || r.firstSeen, stars: r.stars || [],
+})).sort((a, b) => (b.score || 0) - (a.score || 0));
 
 // Curated tools plus trending ones auto-discovered on GitHub (scripts/discover.mjs).
 const discovered = snap.discovered || [];
@@ -205,8 +218,10 @@ const icon = (t, root, size = 'md') => {
   return `<span class="ticon ticon-${size}${src ? ' has-logo' : ''}${m?.tone ? ` tone-${m.tone}` : ''}"${motion} style="${style}" aria-hidden="true">${art}<b>${esc(t.name[0])}</b></span>`;
 };
 
-// Labelled ad unit; renders nothing until Adsterra or AdSense and that slot are configured.
-const ad = (kind) => {
+// Labelled ad space. layout() fills it with a booking, the network unit below, or an open placeholder (scripts/sponsors.mjs).
+const ad = (kind) => (ADS.preview ? networkAd(kind) : spotMarker(kind, networkAd(kind)));
+// The ad network's own unit; empty until Adsterra or AdSense and that slot are configured.
+const networkAd = (kind) => {
   if (ADS.preview) return `<div class="ad ad-${kind}"><p class="ad-label">Advertisement</p><div class="ad-ph">${kind === 'side' ? 'Sidebar ad · 300×250' : 'Banner ad · responsive'}</div></div>`;
   if (kind === 'inline' && ADSTERRA.nativeSrc) return '<!--ad:inline-->';
   if (kind === 'side' && ADSTERRA.sideSrc) return adsterraUnit('side', ADSTERRA);
@@ -214,7 +229,24 @@ const ad = (kind) => {
 };
 
 // Full-width banner between page sections.
-const banner = () => (!ADS.preview && ADSTERRA.nativeSrc ? '<!--ad:banner-->' : (ad('inline') && `<div class="wrap">${ad('inline')}</div>`));
+const networkBanner = () => (!ADS.preview && ADSTERRA.nativeSrc ? '<!--ad:banner-->' : (networkAd('inline') && `<div class="wrap">${networkAd('inline')}</div>`));
+const banner = () => (ADS.preview ? networkBanner() : spotMarker('banner', networkBanner()));
+
+// ── ratings (src/ratings.js, ratings/) ────────────────────
+// Every rateable thing has one key, so the same repo shares its rating wherever it is listed. The Worker only
+// accepts keys published in rate-keys.json.
+const RATE_KEYS = new Set();
+const rateKey = (type, id) => `${type}:${String(id).toLowerCase().replace(/[^a-z0-9._~+@:/-]+/g, '-').replace(/^[^a-z0-9@]+/, '')}`.slice(0, 200);
+const repoKey = (repo) => rateKey('repo', repo);
+const toolKey = (t) => (t.discovered && t.github ? repoKey(t.github) : rateKey('tool', t.id));
+const rate = (key, name, cls = '') => {
+  RATE_KEYS.add(key);
+  if (!RATINGS_API) return '';
+  return `<div class="rate${cls ? ` ${cls}` : ''}" data-rate="${esc(key)}" data-name="${esc(name)}" hidden><div class="rate-stars" role="radiogroup" aria-label="Rate ${esc(name)}">${[1, 2, 3, 4, 5].map((n) => `<button type="button" role="radio" aria-checked="false" data-star="${n}" aria-label="${n} star${n === 1 ? '' : 's'}"></button>`).join('')}</div><p class="rate-sum" aria-live="polite"></p><button type="button" class="rate-clear" hidden>Remove my rating</button></div>`;
+};
+const rateMini = (key) => { RATE_KEYS.add(key); return RATINGS_API ? `<span class="rate-mini" data-rate-mini="${esc(key)}" title="Visitor rating" hidden></span>` : ''; };
+// The strip under a page's opening panel.
+const rateBar = (key, name) => { const w = rate(key, name); return w && `<section class="wrap ratebar" aria-label="Visitor ratings"><h2>Used ${esc(name)}? Rate it.</h2>${w}</section>`; };
 
 // ── layout ────────────────────────────────────────────────
 // The masthead: most-visited first. A section with one page is a plain link; a section with several opens a menu.
@@ -240,9 +272,12 @@ function navGroups(root, active) {
       ['Benchmarks & prices', `${root}models/`, `${models.length} models ranked and compared`, 'models'],
       LOCAL.length && ['Run AI locally', `${root}local/`, 'See what your computer can run', 'local'],
     ]],
-    (ECO.skills.list.length || ECO.mcp.list.length) && ['Skills & MCP', [
+    ['Discover', [
+      DAILY.length && ['New today', `${root}new/`, 'Everything found in the last day', 'new'],
       ECO.skills.list.length && ['Agent skills', `${root}skills/`, 'Teach your agent new tasks', 'skills'],
       ECO.mcp.list.length && ['MCP servers', `${root}mcp/`, 'Connect your agent to apps and data', 'mcp'],
+      ECO.cli.list.length && ['CLIs', `${root}clis/`, 'AI tools for your terminal', 'cli'],
+      ECO.app.list.length && ['Apps', `${root}apps/`, 'AI apps for desktop, web and phone', 'app'],
     ]],
     ['Learn', `${root}learn/`, 'learn'],
   ].filter(Boolean);
@@ -276,7 +311,7 @@ function tabBar(root, active) {
 }
 
 // Breadcrumb trail for search results: Home › section › … › page. crumbs: [[name, path], …].
-const SECTIONS = { tools: 'Tools', models: 'Models', companies: 'Companies', news: 'News', compare: 'Compare', learn: 'Learn', local: 'Run AI locally', skills: 'Agent skills', mcp: 'MCP servers', 'my-feed': 'My feed', resets: 'Limit resets', privacy: 'Privacy', contact: 'Contact' };
+const SECTIONS = { tools: 'Tools', models: 'Models', companies: 'Companies', news: 'News', compare: 'Compare', learn: 'Learn', local: 'Run AI locally', skills: 'Agent skills', mcp: 'MCP servers', clis: 'CLIs', apps: 'Apps', 'my-feed': 'My feed', resets: 'Limit resets', new: 'New today', advertise: 'Advertise', privacy: 'Privacy', contact: 'Contact' };
 function breadcrumbs(path, crumbs) {
   const top = path.split('/')[0];
   const trail = crumbs || (SECTIONS[top] && path === `${top}/` ? [[SECTIONS[top], path]] : null);
@@ -300,6 +335,7 @@ const ogIcon = (id) => {
 const SECTION_FIELDS = {
   tools: ['#ff6b35', '#0f212b'], news: ['#f2c14e', '#0f212b'], models: ['#17414f', '#eaf3f7'], companies: ['#d5e3ea', '#0f212b'], compare: ['#9fd0a8', '#0f212b'],
   resets: ['#ffb38f', '#0f212b'], learn: ['#c3b1e6', '#0f212b'], local: ['#ffd89a', '#0f212b'], skills: ['#9cc3ea', '#0f212b'], mcp: ['#7fd1c7', '#0f212b'], myfeed: ['#f3a7b5', '#0f212b'],
+  new: ['#d6e86a', '#0f212b'], cli: ['#a9d5b5', '#0f212b'], app: ['#e8b98a', '#0f212b'], advertise: ['#eaf3f7', '#0f212b'],
 };
 
 // The coloured panel every inner page opens on (src/styles.css, "stages"). `head` is the text side, `art` the picture side.
@@ -363,9 +399,9 @@ function layout({ root, path, title, description, body, jsonld, crumbs, og, ogFi
   const graph = [...(jsonld ? (jsonld['@graph'] || [jsonld]) : []), breadcrumbs(path, crumbs)]
     .filter(Boolean).map(({ '@context': _, ...node }) => node);
   jsonld = graph.length ? { '@context': 'https://schema.org', '@graph': graph } : null;
-  body = resolveAdMarkers(body, ADSTERRA);
+  body = resolveAdMarkers(resolveSpots(body, { section: active, root, now: NOW }), ADSTERRA);
   return `<!doctype html>
-<html lang="${lang}" data-theme="dark"${ADWALL ? ' data-adwall' : ''}>
+<html lang="${lang}" data-theme="dark"${ADWALL ? ' data-adwall' : ''}${RATINGS_API ? ` data-ratings="${esc(RATINGS_API)}"` : ''}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -439,13 +475,14 @@ ${body}
     <div class="foot-meta">
       <p>Last refreshed ${time(snap.generatedAt, 'live-ago')}</p>
       <p class="credit">Made by <a href="${AUTHOR.url}" rel="author noopener">${AUTHOR.name}</a> · <a href="${AUTHOR.url}" rel="noopener">github.com/AbdullahElTiby</a></p>
-      <p class="muted">Not affiliated with any of the tools listed. All trademarks belong to their owners. <a href="${root}contact/">Contact us</a> · <a href="${root}privacy/">Privacy</a></p>
+      <p class="muted">Not affiliated with any of the tools listed. All trademarks belong to their owners. <a href="${root}advertise/">Advertise</a> · <a href="${root}contact/">Contact us</a> · <a href="${root}privacy/">Privacy</a></p>
     </div>
   </div>
 </footer>
 ${body.includes('class="scene"') ? `<script src="${root}assets/scenes.js?v=${ASSET_V}" defer></script>` : ''}
 <script src="${root}assets/app.js?v=${ASSET_V}" defer></script>
 <script src="${root}assets/seek.js?v=${ASSET_V}" defer></script>
+${body.includes('data-rate') ? `<script src="${root}assets/ratings.js?v=${ASSET_V}" defer></script>` : ''}
 ${CF_BEACON ? `<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='${esc(JSON.stringify({ token: CF_BEACON }))}'></script>` : ''}
 </body>
 </html>`;
@@ -539,8 +576,16 @@ function newsGrid(list, root, limit = Infinity, { feed = false } = {}) {
 // ── models ────────────────────────────────────────────────
 // New models from the major labs (scripts/models.mjs, via OpenRouter's public catalog).
 // Each model carries its best scores from Epoch AI's benchmarking hub (scripts/benchmarks.mjs), when it has any.
-const benchScores = snap.benchmarks?.scores || {};
-const models = (snap.models || []).map((m) => ({ ...m, bench: benchScores[benchKey(m.id)] || {} }));
+// Numbers a maker reported about its own model (meta r:1) are kept apart in `claimed`: shown with a label,
+// never counted in ranks, indexes or records.
+const benchMeta = snap.benchmarks?.meta || {};
+const benchSources = { epoch: BENCH_SOURCE, ...snap.benchmarks?.sources };
+const splitScores = (key, claimed) => Object.fromEntries(Object.entries(snap.benchmarks?.scores?.[key] || {}).filter(([id]) => !!benchMeta[key]?.[id]?.r === claimed));
+const benchScores = Object.fromEntries(Object.keys(snap.benchmarks?.scores || {}).map((k) => [k, splitScores(k, false)]));
+const models = (snap.models || []).map((m) => {
+  const key = benchKey(m.id);
+  return { ...m, bench: benchScores[key] || {}, claimed: splitScores(key, true), meta: benchMeta[key] || {}, eci: snap.benchmarks?.index?.[key] || null };
+});
 const scored = models.filter((m) => Object.keys(m.bench).length);
 const BENCH_DEFAULT = BENCHMARKS.find((b) => b.id === 'gpqa');
 const SHOWDOWN_START = 5;
@@ -636,9 +681,26 @@ const ownerChip = (label, root) => `<li>${subjects(label).map((n) => ownerAvatar
 const coCounts = (c) => [c.tools.length && `${c.tools.length} tool${c.tools.length === 1 ? '' : 's'}`, c.models.length && `${c.models.length} model${c.models.length === 1 ? '' : 's'}`].filter(Boolean).join(' · ');
 const vendorLink = (name, root) => `<a class="lab-link" href="${root}${coPath(coByVendor.get(name))}">${esc(name)}</a>`;
 const coGrid = (list, root) => `<ul class="lab-grid co-grid">${list.map((c) => `<li><a href="${root}${coPath(c)}" style="--c:${c.color}">${coTile(c, root)}<span>${esc(c.name)}</span><small>${coCounts(c)}</small></a></li>`).join('')}</ul>`;
-// Showdown starts with each lab's newest well-scored flagship (small "flash/mini/lite" tiers skipped), newest first.
-const flagships = scored.filter((m) => BENCH_SETS[0].ids.filter((id) => m.bench[id] != null).length >= 3 && !/\b(flash|mini|nano|lite|haiku|air)\b/i.test(m.name));
-const showdown = flagships.filter((m, i) => flagships.findIndex((x) => x.labId === m.labId) === i).slice(0, SHOWDOWN_START).map((m) => m.id);
+// Showdown starts with the strongest recent model of each lab, by Epoch's overall index. Without an index it falls
+// back to each lab's newest well-scored flagship (small "flash/mini/lite" tiers skipped).
+const flagships = scored.filter((m) => Object.keys(m.bench).length >= 6 && !/\b(flash|mini|nano|lite|haiku|air)\b/i.test(m.name));
+const showdown = (() => {
+  const firstPerLab = (list) => list.filter((m, i) => list.findIndex((x) => x.labId === m.labId) === i).slice(0, SHOWDOWN_START).map((m) => m.id);
+  const strongest = firstPerLab(models.filter((m) => m.eci && NOW - Date.parse(m.date) < 180 * DAY && Object.keys(m.bench).length >= 3).sort((a, b) => b.eci.v - a.eci.v));
+  return strongest.length >= 4 ? strongest : firstPerLab(flagships);
+})();
+// The Overview set follows the data: the benchmark most of today's flagships have been scored on in each group,
+// then the next best covered, so the opening view is never a wall of blanks.
+const OVERVIEW_POOL = ['tb4', 'fcode2', 'fswe', 'dswe', 'cursor', 'apex', 'osw2', 'gdpval', 'sqa', 'webdev', 'gpqa', 'hle', 'arc2', 'simple', 'critpt2', 'fm'];
+const showdownSets = (() => {
+  const recent = flagships.slice(0, 16);
+  const cover = (id) => recent.filter((m) => m.bench[id] != null).length + showdown.filter((id2) => models.find((m) => m.id === id2).bench[id] != null).length;
+  const byCover = BENCHMARKS.filter((b) => OVERVIEW_POOL.includes(b.id)).sort((a, b) => cover(b.id) - cover(a.id));
+  const first = [...new Set(BENCHMARKS.map((b) => b.group))].map((g) => byCover.find((b) => b.group === g)).filter((b) => b && cover(b.id) >= 3);
+  const ids = [...new Set([...first, ...byCover.filter((b) => cover(b.id) >= 3)].map((b) => b.id))].slice(0, 9);
+  if (ids.length < 5) return BENCH_SETS;
+  return [{ ...BENCH_SETS[0], ids: BENCHMARKS.map((b) => b.id).filter((id) => ids.includes(id)) }, ...BENCH_SETS.slice(1)];
+})();
 // Link into the Models page showdown with these models picked (max 6, as in src/app.js).
 const showdownHref = (root, ids) => `${root}models/?vs=${[...new Set(ids)].slice(0, 6).map(encodeURIComponent).join(',')}#showdown`;
 // Where a score places among every tracked model with one (higher is better for all benchmarks).
@@ -695,9 +757,9 @@ function modelsSection(root) {
 // Composite indexes: each benchmark score as a share of the best score any model has on it,
 // averaged over the set's benchmarks the model has (at least `min`), then ×100.
 const LB_INDEXES = [
-  { id: 'intel', name: 'Intelligence', tone: 'accent', desc: 'aiticker index across reasoning, knowledge, maths and coding', ids: ['gpqa', 'hle', 'arc2', 'fm', 'simple', 'critpt', 'swe', 'tb'], min: 4 },
-  { id: 'code', name: 'Coding', tone: 'release', desc: 'Index across SWE-bench, Terminal-Bench, DeepSWE and 7 more coding benchmarks', ids: ['swe', 'tb', 'dswe', 'fswe', 'cursor', 'fcode', 'aider', 'scicode', 'gso', 'mirror'], min: 3 },
-  { id: 'agents', name: 'Agents', tone: 'changelog', desc: 'Index across APEX-Agents, OSWorld, GDPval, Remote Labor Index and more', ids: ['apex', 'rli', 'osw2', 'osw', 'gdpval', 'ptb', 'tb'], min: 2 },
+  { id: 'intel', name: 'Intelligence', tone: 'accent', desc: 'aiticker index across reasoning, knowledge, maths and coding', ids: ['gpqa', 'hle', 'arc2', 'fm', 'simple', 'critpt', 'swe', 'tb', 'tb4', 'fcode2'], min: 4 },
+  { id: 'code', name: 'Coding', tone: 'release', desc: 'Index across Terminal-Bench, FrontierCode, DeepSWE and 9 more coding benchmarks', ids: ['tb4', 'fcode2', 'swe', 'tb', 'dswe', 'fswe', 'cursor', 'fcode', 'aider', 'scicode', 'gso', 'mirror'], min: 3 },
+  { id: 'agents', name: 'Agents', tone: 'changelog', desc: 'Index across APEX-Agents, OSWorld, GDPval, Remote Labor Index and more', ids: ['apex', 'rli', 'osw2', 'osw', 'gdpval', 'ptb', 'tb', 'tb4'], min: 2 },
   { id: 'reason', name: 'Reasoning', tone: 'blog', desc: "Index across GPQA, Humanity's Last Exam, ARC-AGI, SimpleBench and more", ids: ['gpqa', 'hle', 'arc2', 'arc1', 'simple', 'critpt', 'chess', 'lmca'], min: 3 },
   { id: 'math', name: 'Maths', tone: 'hn', desc: 'Index across FrontierMath (tiers 1–4), ProofBench and OTIS Mock AIME', ids: ['fm', 'fm4', 'proof', 'aime'], min: 2 },
 ];
@@ -794,32 +856,51 @@ ${banner()}
 ${showdown.length ? `<section id="showdown" class="wrap section sd-section" data-start="${showdown.join(',')}">
   <div class="section-head">
     <div><p class="eyebrow">Head to head</p><h2>Benchmark showdown</h2></div>
-    <p class="muted small section-note">Pick a ready-made set or choose your own benchmarks. Click a model to highlight it, click a benchmark to rank the models by it. Bold is the best score in each row.</p>
+    <p class="muted small section-note">Pick up to six models and what you need them for. The verdict only compares models on benchmarks both have been scored on, so a missing score never counts for or against anyone.</p>
   </div>
-  <div class="sd-sets">
-    <div class="chips" role="group" aria-label="Benchmark set">
-      ${BENCH_SETS.map((s, i) => `<button type="button" class="chip${i ? '' : ' on'}" data-set="${s.id}" aria-pressed="${!i}">${esc(s.name)}</button>`).join('')}
-    </div>
-    <details class="sd-pick">
-      <summary class="btn ghost">Choose benchmarks <i class="sd-pick-n"></i></summary>
-      <div class="sd-pick-body">
-        ${Object.entries(Object.groupBy(BENCHMARKS, (b) => b.group)).map(([g, list]) => `<fieldset><legend>${esc(g)}</legend>${list.map((b) => `<label title="${esc(b.desc)}"><input type="checkbox" value="${b.id}"><span>${esc(b.name)}</span><i>${models.filter((m) => m.bench[b.id] != null).length}</i></label>`).join('')}</fieldset>`).join('')}
-        <p class="muted small">The number is how many tracked models have a score.</p>
+  <div class="bs-step"><span class="bs-lab" id="bs-l1">Compare for</span>
+    <div class="sd-sets">
+      <div class="chips" role="group" aria-labelledby="bs-l1">
+        ${showdownSets.map((s, i) => `<button type="button" class="chip${i ? '' : ' on'}" data-set="${s.id}" aria-pressed="${!i}">${esc(s.name)}</button>`).join('')}
       </div>
-    </details>
-  </div>
-  <div class="sd-ctl">
-    <div class="sd-add">
-      <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-      <input id="sd-q" type="search" list="sd-list" placeholder="Add a model to compare…" aria-label="Add a model to the showdown" autocomplete="off">
-      <datalist id="sd-list">${scored.map((m) => `<option value="${esc(m.name)}">${esc(m.lab)}</option>`).join('')}</datalist>
+      <details class="sd-pick">
+        <summary class="btn ghost">Choose benchmarks <i class="sd-pick-n"></i></summary>
+        <div class="sd-pick-body">
+          ${Object.entries(Object.groupBy(BENCHMARKS, (b) => b.group)).map(([g, list]) => `<fieldset><legend>${esc(g)}</legend>${list.map((b) => `<label title="${esc(b.desc)}"><input type="checkbox" value="${b.id}"><span>${esc(b.name)}</span><i>${models.filter((m) => m.bench[b.id] != null).length}</i></label>`).join('')}</fieldset>`).join('')}
+          <p class="muted small">The number is how many tracked models have a score.</p>
+        </div>
+      </details>
     </div>
-    <label class="pctl-check"><input type="checkbox" id="sd-diff"> Show gap to highlighted model</label>
-    <label class="pctl-check"><input type="checkbox" id="sd-bars" checked> Bars</label>
-    <button type="button" class="btn ghost sd-reset">Reset</button>
   </div>
-  <div class="sd-wrap"><table class="sd" aria-describedby="sd-foot"></table></div>
-  <div class="sd-suggest" hidden></div>
+  <div class="bs-step"><span class="bs-lab" id="bs-l2">Models</span>
+    <div class="bs-line">
+      <div class="chips" role="group" aria-labelledby="bs-l2">
+        <button type="button" class="chip" data-lineup="start">Each lab’s best</button>
+        <button type="button" class="chip" data-lineup="top">Strongest overall</button>
+        <button type="button" class="chip" data-lineup="open">Open weights</button>
+        <button type="button" class="chip" data-lineup="cheap">Under $1</button>
+        <button type="button" class="chip" data-lineup="full">Most scores</button>
+      </div>
+      <div class="bs-find">
+        <div class="sd-add">
+          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          <input id="sd-q" type="search" role="combobox" aria-expanded="false" aria-controls="sd-opts" aria-autocomplete="list" placeholder="Add a model…" aria-label="Add a model to the showdown" autocomplete="off">
+        </div>
+        <ul id="sd-opts" class="bs-opts" role="listbox" aria-label="Models" hidden></ul>
+      </div>
+    </div>
+  </div>
+  <div class="bs-verdict" aria-live="polite"></div>
+  <ol class="bs-cards"></ol>
+  <div class="bs-views">
+    <div class="bs-tabs" role="tablist" aria-label="Showdown view">
+      <button type="button" role="tab" id="bs-t-bars" aria-controls="bs-body" aria-selected="true" data-view="bars">By benchmark</button>
+      <button type="button" role="tab" id="bs-t-duel" aria-controls="bs-body" aria-selected="false" tabindex="-1" data-view="duel">One on one</button>
+      <button type="button" role="tab" id="bs-t-table" aria-controls="bs-body" aria-selected="false" tabindex="-1" data-view="table">Full table</button>
+    </div>
+    <span class="bs-acts"><button type="button" class="btn ghost bs-copy">Copy link</button><button type="button" class="btn ghost sd-reset">Reset</button></span>
+  </div>
+  <div id="bs-body" class="bs-body" role="tabpanel" aria-labelledby="bs-t-bars"></div>
   <p id="sd-foot" class="muted small sd-foot"></p>
 </section>` : ''}
 <section class="wrap section">
@@ -856,16 +937,21 @@ ${showdown.length ? `<section id="showdown" class="wrap section sd-section" data
     <div class="wrap ctray-in"><div class="ctray-picks"></div><span class="ctray-n muted small"></span><button type="button" class="btn ctray-go">View showdown ↑</button></div>
   </div>
   <script type="application/json" id="mcmp-data">${JSON.stringify({
-    benchmarks: BENCHMARKS.map(({ id, name, desc, unit, group }) => ({ id, name, desc, unit, group })),
-    sets: BENCH_SETS,
+    benchmarks: BENCHMARKS.map(({ id, name, desc, unit, group }) => ({ id, name, desc, unit, group, max: benchMax[id], top: models.find((m) => m.bench[id] === benchMax[id])?.name })),
+    sets: showdownSets,
+    sources: benchSources,
     models: Object.fromEntries(models.map((m) => [m.id, {
       name: m.name, lab: m.lab, color: m.color, url: m.url, page: `${root}${modelPath(m)}`, icon: labTile(m, root), released: fmtDate(m.date),
       context: tokens(m.context), maxOutput: m.maxOutput ? tokens(m.maxOutput) : '', input: m.input, output: m.output,
-      tags: modelTags(m), bench: m.bench,
+      bench: m.bench, open: m.openWeights ? 1 : undefined, eci: m.eci || undefined, speed: aaFor[m.id]?.speed ?? undefined,
+      claimed: Object.keys(m.claimed).length ? m.claimed : undefined,
+      // Per score: where it came from, when it isn't a plain Epoch AI result.
+      meta: ((x) => (x.length ? Object.fromEntries(x) : undefined))(Object.entries(m.meta).filter(([, v]) => v.r || v.s !== 'epoch')),
+      prev: ((x) => (x.length ? x : undefined))(models.filter((x) => x !== m && x.date < m.date && familyOf(x) === familyOf(m) && Object.keys(x.bench).length).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 4).map((x) => x.id)),
     }])),
   }).replace(/</g, '\\u003c')}</script>
   ${ad('inline')}
-  <p class="muted small section-note">Dates are when each model was listed on OpenRouter, usually its launch day. Prices are OpenRouter's USD rate per million tokens; first-party API prices can differ. “Free tier” means a rate-limited free variant exists. Benchmark scores are the best result per model (across reasoning settings and agents) from <a href="${BENCH_SOURCE.url}" target="_blank" rel="noopener">${BENCH_SOURCE.name}'s benchmarking hub</a>, licensed CC BY 4.0${snap.benchmarks?.fetchedAt ? `, updated ${fmtDate(snap.benchmarks.fetchedAt)}` : ''}; “—” means the model hasn't been scored yet.</p>
+  <p class="muted small section-note">Dates are when each model was listed on OpenRouter, usually its launch day. Prices are OpenRouter's USD rate per million tokens; first-party API prices can differ. “Free tier” means a rate-limited free variant exists. Benchmark scores are the best result per model (across reasoning settings and agents) from <a href="${BENCH_SOURCE.url}" target="_blank" rel="noopener">${BENCH_SOURCE.name}'s benchmarking hub</a> (CC BY 4.0) and the benchmarks’ own leaderboards${((l) => (l.length ? `: ${l.map((x) => `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.name)}</a>`).join(', ')}` : ''))(Object.entries(benchSources).filter(([id, x]) => id !== 'epoch' && id !== 'reported' && x?.url).map(([, x]) => x))}${snap.benchmarks?.fetchedAt ? `, updated ${fmtDate(snap.benchmarks.fetchedAt)}` : ''}; “—” means the model hasn't been scored yet.</p>
 </section>`;
   return layout({
     root, path: 'models/', active: 'models', stageArt: coverWall(models, root),
@@ -885,15 +971,21 @@ const priceLine = (m) => (m.input === 0 && m.output === 0 ? 'Free' : `${mprice(m
 
 // Benchmark scores grouped like the showdown picker, each with its rank among every scored model.
 function benchTable(m, root) {
-  const rows = BENCHMARKS.filter((b) => m.bench[b.id] != null);
+  const rows = BENCHMARKS.filter((b) => m.bench[b.id] != null || m.claimed[b.id] != null);
   if (!rows.length) return `<p class="muted">No benchmark scores yet — <a href="${BENCH_SOURCE.url}" target="_blank" rel="noopener">${BENCH_SOURCE.name}</a> hasn't evaluated ${esc(m.name)}. Scores appear here automatically once it does.</p>`;
   return `<div class="ptable-wrap"><table class="ptable dtable">
     <thead><tr><th scope="col">Benchmark</th><th scope="col">Score</th><th scope="col">Rank</th><th scope="col">Leader</th></tr></thead>
     <tbody>${rows.map((b) => {
+      // The maker's own number: linked to where it was published, and never ranked.
+      if (m.bench[b.id] == null) {
+        const from = m.meta[b.id] || {};
+        return `<tr><th scope="row"><strong>${esc(b.name)}</strong><small>${esc(b.group)} · ${esc(b.desc)}</small></th>
+        <td class="mnum">${benchVal(b, m.claimed[b.id])}</td><td colspan="2" class="muted">${from.u ? `<a href="${esc(from.u)}" target="_blank" rel="noopener">Reported by ${esc(m.lab)}</a>` : `Reported by ${esc(m.lab)}`}, not independently tested</td></tr>`;
+      }
       const v = m.bench[b.id], { rank, of } = benchRank(b, v);
       const top = models.find((x) => x.bench[b.id] === benchMax[b.id]);
       return `<tr><th scope="row"><strong>${esc(b.name)}</strong><small>${esc(b.group)} · ${esc(b.desc)}</small></th>
-        <td class="mnum">${benchCell(m, b)}</td>
+        <td class="mnum">${benchCell(m, b)}${m.meta[b.id]?.s && m.meta[b.id].s !== 'epoch' ? `<small>${esc(benchSources[m.meta[b.id].s]?.name || '')}</small>` : ''}</td>
         <td class="mnum">${rank === 1 ? '<span class="pbadge free">#1</span>' : `#${rank}`}<small>of ${of}</small></td>
         <td>${top && top.id !== m.id ? `<a href="${root}${modelPath(top)}">${esc(top.name)}</a><small>${benchVal(b, benchMax[b.id])}</small>` : '<span class="muted">This model</span>'}</td></tr>`;
     }).join('')}</tbody></table></div>`;
@@ -1071,6 +1163,7 @@ ${stage({
     <div><dt>Output / 1M tokens</dt><dd>${mprice(m.output)}${cheap && cheap.output < m.output ? `<small> from ${mprice(cheap.output)}</small>` : ''}</dd></div>
   </dl>`,
   })}
+${rateBar(rateKey('model', m.id), m.name)}
 
 ${prev ? `<section class="wrap section">
   <div class="section-head"><h2>What changed since <a href="${root}${modelPath(prev)}">${esc(prev.name)}</a></h2><p class="muted small section-note">${fmtDate(prev.date)} to ${fmtDate(m.date)}, with the benchmarks that moved most.</p></div>
@@ -1271,6 +1364,7 @@ ${stage({
   </dl>
   <p class="credits">Photos and logos via Wikimedia Commons, GitHub and company websites; hover one for its credit.</p>` : ''}`,
   })}
+${rateBar(rateKey('company', c.slug), c.name)}
 
 ${c.tools.length ? `<section class="wrap section">
   <div class="section-head"><div><p class="eyebrow">Products</p><h2>${esc(c.name)} tools</h2></div></div>
@@ -1359,13 +1453,15 @@ function privacyPage() {
 </section>
 <section class="wrap section privacy" style="max-width:720px">
   <h2>The short version</h2>
-  <p>${SITE_NAME} has no accounts, no sign-up and no forms. We don't collect your name, email or any other personal details. The Android app is the same website opened full-screen in Chrome, so everything here applies to both.</p>
+  <p>${SITE_NAME} has no accounts and no sign-up. We don't collect your name, email or any other personal details. The Android app is the same website opened full-screen in Chrome, so everything here applies to both.</p>
   <h2>Stored on your device</h2>
   <p>Your colour theme and a few interface choices are kept in your browser's local storage. To work offline, the site saves pages you've opened in your browser's cache. None of this is sent to us, and clearing your browser data removes it.</p>
+  ${RATINGS_API ? `<h2>Ratings</h2>
+  <p>If you rate something, we store the item, your star rating, the time and a random ID that your browser creates, so you can change or remove the rating later. To stop fake ratings we also store a scrambled code made from your network address. We never store the address itself. Your own ratings and the random ID stay in your browser's local storage. "Remove my rating" deletes your rating from our database; if you clear your browser data first, the site can no longer tell which ratings were yours.</p>` : ''}
   <h2>Analytics</h2>
   <p>We use Cloudflare Web Analytics to count visits. It sets no cookies and doesn't track you across sites; it records things like the page viewed, referrer, country and browser type. See <a href="https://www.cloudflare.com/privacypolicy/" rel="noopener">Cloudflare's privacy policy</a>.</p>
   <h2>Advertising</h2>
-  <p>Ads may be served by Adsterra and Google AdSense. These networks and their partners may use cookies and device identifiers to show ads, including ads based on your previous visits to this and other sites, and to measure them. Read <a href="https://adsterra.com/privacy-policy/" rel="noopener">Adsterra's privacy policy</a>. For Google, you can turn off personalised ads in <a href="https://adssettings.google.com/" rel="noopener">Google's Ad Settings</a>, and read <a href="https://policies.google.com/technologies/ads" rel="noopener">how Google uses data from sites that use its services</a>.</p>
+  <p>Some spaces are sold directly to companies. Those ads are marked "Sponsored" and are plain links or images with no tracking code. Other ads may be served by Adsterra and Google AdSense. These networks and their partners may use cookies and device identifiers to show ads, including ads based on your previous visits to this and other sites, and to measure them. Read <a href="https://adsterra.com/privacy-policy/" rel="noopener">Adsterra's privacy policy</a>. For Google, you can turn off personalised ads in <a href="https://adssettings.google.com/" rel="noopener">Google's Ad Settings</a>, and read <a href="https://policies.google.com/technologies/ads" rel="noopener">how Google uses data from sites that use its services</a>.</p>
   <h2>Third-party content</h2>
   <p>Fonts are served from this site, not Google Fonts. Links lead to GitHub, vendor sites, Hacker News and other sources with their own privacy policies.</p>
   <h2>Children</h2>
@@ -1388,6 +1484,8 @@ function contactPage() {
 <section class="wrap section privacy" style="max-width:720px">
   <h2>Email</h2>
   <p><a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a>. I usually reply within a few days.</p>
+  <h2>Advertising</h2>
+  <p>Want to show your product here? See the <a href="${root}advertise/">open ad spaces</a>.</p>
   <h2>Publisher</h2>
   <p>${SITE_NAME} is an independent news aggregator published by ${AUTHOR.name}. It isn't affiliated with any of the tools, models or companies it covers.</p>
   <h2>Sources</h2>
@@ -1396,6 +1494,47 @@ function contactPage() {
   <p>You can also open an issue at <a href="${REPO_URL}/issues" rel="noopener">${REPO_URL.replace('https://', '')}</a>.</p>
 </section>`;
   return layout({ root, path: 'contact/', title: `Contact | ${SITE_NAME}`, description: `How to reach the publisher of ${SITE_NAME}: email ${CONTACT_EMAIL}.`, body });
+}
+
+// Spaces companies can book directly (scripts/sponsors.mjs). No prices or traffic claims here: both are agreed by email.
+function advertisePage() {
+  const root = '../';
+  const mail = (what) => `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent(`Advertising on ${SITE_NAME}: ${what}`)}&body=${encodeURIComponent('Company or product:\nWebsite:\nWhere you want to appear (homepage, news, tools, models, skills, MCP):\nDates:\nBudget:\n')}`;
+  const places = [
+    ['Homepage', '', 'Two banners and a sidebar'],
+    ['News', 'news/', 'One banner'],
+    ['AI coding tools', 'tools/', `${tools.length} tool pages, banner and sidebar`],
+    models.length && ['AI models', 'models/', `${models.length} model pages, banner and sidebar`],
+    ECO.skills.list.length && ['Agent skills', 'skills/', `${ECO.skills.list.length + (eco.skillsTop || []).length} skill pages, banner and sidebar`],
+    ECO.mcp.list.length && ['MCP servers', 'mcp/', `${ECO.mcp.list.length + (eco.mcpTop || []).length} server pages, banner and sidebar`],
+    ECO.cli.list.length && ['CLIs', 'clis/', `${ECO.cli.list.length} CLI pages, banner and sidebar`],
+    ECO.app.list.length && ['Apps', 'apps/', `${ECO.app.list.length} app pages, banner and sidebar`],
+    DAILY.length && ['New today', 'new/', 'One banner'],
+  ].filter(Boolean);
+  const body = `
+<section class="wrap hero hero-sm">
+  <p class="eyebrow">Advertise</p>
+  <h1>Put your product in front of AI developers</h1>
+  <p class="lede">People come here to choose their next AI coding tool, model, skill or MCP server. The spaces below are open, and you book them directly with me.</p>
+  <p class="tool-links"><a class="btn" href="${mail('new booking')}">Email me about a space</a></p>
+</section>
+<section class="wrap section">
+  <div class="section-head"><h2>Two sizes</h2><p class="muted small section-note">This is how an open space looks on the site. Yours replaces it.</p></div>
+  <div class="spot-sizes">${openSpot('banner', 'home', root)}${openSpot('side', 'tools', root)}
+    <div class="spot-spec"><h3>What to send</h3><p>An image at the size shown (PNG, JPG or WebP, under 200 KB), or just your name and one sentence, which I set in the site's own type. Add the link it should open.</p></div>
+  </div>
+</section>
+<section class="wrap section">
+  <div class="section-head"><h2>Where you can appear</h2></div>
+  <ul class="spot-places">${places.map(([n, p, d]) => `<li><a href="${root}${p}">${n}</a><span>${esc(d)}</span><a class="btn ghost" href="${mail(n)}" aria-label="Ask about ${esc(n)}">Ask about this</a></li>`).join('')}</ul>
+</section>
+<section class="wrap section privacy" style="max-width:720px">
+  <h2>How booking works</h2>
+  <p>Email <a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a> with your product, the pages you want and your dates. I reply with the price and current visitor numbers. Once we agree, your ad goes live and the space is yours until the end date.</p>
+  <h2>What stays the same</h2>
+  <p>Every paid space is marked "Sponsored". Paying never changes a ranking, a visitor rating or what the news covers. I don't run tracking scripts from advertisers, and I turn down products that are misleading or unsafe.</p>
+</section>`;
+  return layout({ root, path: 'advertise/', active: 'advertise', title: `Advertise to AI Developers | ${SITE_NAME}`, description: `Book a banner or sidebar on ${SITE_NAME}: AI coding tools, models, agent skills and MCP servers. Clearly labelled, no tracking scripts.`, body });
 }
 
 // Coding-plan limit resets: how long since the last one, and every one on record.
@@ -1521,7 +1660,7 @@ function versionCard(t, root) {
   ${icon(t, root, 'sm')}
   <span class="vcard-name"><strong>${esc(t.name)}</strong>${fresh ? '<span class="fresh" title="Shipped in the last 48 hours">new</span>' : ''}${t.discovered ? `<span class="trend" title="Trending on GitHub${t.starsPerWeek > 0 ? ` · +${t.starsPerWeek} stars this week` : ''}">${trendBadge(t)}</span>` : ''}<small>${esc(t.vendor)} · ${CATEGORIES[t.category].short}${firstRelease(t) ? ` · since ${firstRelease(t).date.slice(0, 4)}` : ''}</small></span>
   <span class="vcard-ver">${ver ? `<code>${esc(ver)}</code>` : `<span class="vcard-upd">${esc(l?.title || '—')}</span>`}</span>
-  <span class="vcard-meta">${l ? time(l.date) : 'no data'}${t.meta.stars ? `<small>★ ${compact(t.meta.stars)}</small>` : ''}</span>
+  <span class="vcard-meta">${l ? time(l.date) : 'no data'}${t.meta.stars ? `<small>★ ${compact(t.meta.stars)}</small>` : ''}${rateMini(toolKey(t))}</span>
   ${sparkline(t.activity, { since: t.meta.cadenceFrom })}
 </a>`;
 }
@@ -1594,6 +1733,8 @@ ${news.length ? `<section id="news" class="wrap section">
   ${newsGrid(news, root, 6)}
   ${news.length > 6 ? `<p class="more-link"><a class="btn ghost" href="${root}news/">All ${news.length} important stories →</a></p>` : ''}
 </section>` : ''}
+
+${foundSection(root)}
 
 ${modelsSection(root)}
 
@@ -1715,6 +1856,7 @@ ${stage({
   </dl>
   <div class="tool-spark"><span class="muted small">Weekly activity · ${since ? `since ${since} · ` : ''}${sparkSpan.weeks} weeks</span>${sparkline(t.activity, { weeks: sparkSpan.weeks, w: sparkSpan.weeks * 12, h: 56, since: t.meta.cadenceFrom })}</div>`,
   })}
+${rateBar(toolKey(t), t.name)}
 
 ${banner()}
 
@@ -2053,7 +2195,7 @@ function learnPage(lang = 'en') {
   const T = TRANSLATIONS[lang];
   const root = lang === 'en' ? '../' : '../../';
   const path = learnPath(lang);
-  const body = learnBody({ models, root, esc, modelPath, generatedAt: snap.generatedAt, local: snap.local || {}, lang, bench: snap.benchmarks?.scores ? { scores: snap.benchmarks.scores, list: BENCHMARKS, key: benchKey, source: BENCH_SOURCE } : null });
+  const body = learnBody({ models, root, esc, modelPath, generatedAt: snap.generatedAt, local: snap.local || {}, lang, bench: snap.benchmarks?.scores ? { scores: benchScores, list: BENCHMARKS, key: benchKey, source: BENCH_SOURCE } : null });
   if (T) {
     return layout({
       root, path, active: 'learn', lang, locale: T.locale, alternates: LEARN_ALTS, title: `${T.ui.title} | ${SITE_NAME}`,
@@ -2085,7 +2227,8 @@ function localPage() {
 
 // ── skills & MCP (scripts/ecosystem.mjs) ──────────────────
 // Agent Skills and MCP server repos from GitHub, ranked by star velocity; the MCP page adds the official registry.
-const eco = snap.ecosystem || {};
+// Saved lists can predate a block, so filter here too.
+const eco = Object.fromEntries(Object.entries(snap.ecosystem || {}).map(([k, v]) => [k, Array.isArray(v) ? v.filter((r) => !isSuspiciousRepo(r)) : v]));
 const ECO = {
   skills: {
     path: 'skills/', list: eco.skills || [],
@@ -2103,7 +2246,31 @@ const ECO = {
     lede: 'The MCP servers that plug tools, data and apps into your AI coding agent, plus the SDKs, gateways and directories around them. Real GitHub repos ranked by star velocity, and every server just published to the official MCP Registry.',
     title: `Trending MCP Servers — Model Context Protocol Tools | ${SITE_NAME}`,
   },
+  cli: {
+    path: 'clis/', list: [], kinds: { cli: 'CLIs' }, tag: { cli: 'CLI' },
+    eyebrow: 'AI CLIs', h1: 'New and rising <em>AI CLIs</em>',
+    lede: 'Command-line tools for working with AI: agents, runners, helpers and more. The site finds them on GitHub, keeps every one, and follows its stars and releases.',
+    title: `New AI CLI Tools: Terminal Agents & Utilities | ${SITE_NAME}`,
+  },
+  app: {
+    path: 'apps/', list: [], kinds: { app: 'Apps' }, tag: { app: 'App' },
+    eyebrow: 'AI apps', h1: 'New and rising <em>AI apps</em>',
+    lede: 'Open-source AI apps for desktop, web and phone. The site finds them on GitHub, keeps every one, and follows its stars and releases.',
+    title: `New AI Apps for Desktop, Web & Mobile | ${SITE_NAME}`,
+  },
 };
+// How each type is spoken about: one, many, the install card's title.
+const ECO_WORDS = { skills: ['skill', 'skills', 'Install the skills'], mcp: ['MCP server', 'servers', 'Add it to your agent'], cli: ['CLI', 'CLIs', 'Install it'], app: ['app', 'apps', 'Install it'] };
+// Tracked finds join their section unless the trending list already has them. MCP finds get pages and search
+// entries but no card: there are far too many for one page. `all` is everything with a page.
+{
+  const listed = new Set([...ECO.skills.list, ...ECO.mcp.list].map((r) => r.id));
+  for (const [type, c] of Object.entries(ECO)) {
+    const mine = TRACKED.filter((r) => ({ skill: 'skills' }[r.type] || r.type) === type && !listed.has(r.id));
+    if (type !== 'mcp') c.list = [...c.list, ...mine];
+    c.all = type === 'mcp' ? [...c.list, ...mine] : c.list;
+  }
+}
 const avatar = (url, size = 64) => (url ? `${url}${url.includes('?') ? '&' : '?'}s=${size}` : '');
 // Field of work, guessed from the name, description and topics; a repo can sit in several. Order is the menu order.
 const FIELDS = [
@@ -2141,7 +2308,7 @@ const ecoText = (r) => esc(`${r.name} ${r.repo} ${r.description} ${r.language ||
 
 function ecoCard(r, type, i) {
   const fields = ecoFields(r);
-  return `<article class="ecard" data-kind="${r.kind}" data-fields="${fields.join(' ')}" data-lang="${esc(r.language || '')}" data-text="${ecoText(r)}" data-trend="${i}" data-stars="${r.count}" data-new="${Date.parse(r.createdAt)}" data-upd="${Date.parse(r.pushedAt)}">
+  return `<article class="ecard" data-kind="${r.kind}" data-fields="${fields.join(' ')}" data-lang="${esc(r.language || '')}" data-text="${ecoText(r)}" data-trend="${i}" data-stars="${r.count}" data-new="${Date.parse(r.createdAt || r.firstSeen)}" data-found="${Date.parse(r.firstSeen)}" data-upd="${Date.parse(r.pushedAt)}">
   <div class="ecard-head">
     <img class="ecard-av skel" src="${esc(avatar(r.avatar))}" alt="" width="32" height="32" loading="lazy" decoding="async">
     <div class="ecard-who"><h3><a href="${esc(ecoPath(type, r).slice(ECO[type].path.length))}">${esc(r.name)}</a></h3><small>${esc(r.owner)}</small></div>
@@ -2151,7 +2318,9 @@ function ecoCard(r, type, i) {
   <div class="ecard-fields">${fields.slice(0, 3).map((f) => `<button type="button" data-efield="${f}">${esc(FIELD_NAME[f])}</button>`).join('')}</div>
   <div class="ecard-foot">
     <span title="${r.count.toLocaleString('en-US')} stars">★ ${compact(r.count)}</span>
+    ${rateMini(repoKey(r.repo))}
     ${r.starsPerWeek > 0 ? `<span class="trend" title="Stars gained in the last week">↗ +${compact(r.starsPerWeek)}/wk</span>` : ''}
+    ${r.release ? `<span title="Latest release">${esc(r.release.tag)}</span>` : ''}
     ${r.language ? `<span>${esc(r.language)}</span>` : ''}
     ${r.license ? `<span>${esc(r.license)}</span>` : ''}
     <span>updated ${time(r.pushedAt)}</span>
@@ -2186,13 +2355,14 @@ function popCard(r, type) {
   ${r.description ? `<p class="ecard-sum">${esc(r.description.length > 220 ? `${r.description.slice(0, 217)}…` : r.description)}</p>` : ''}
   <div class="ecard-foot">
     <span title="${count.toLocaleString('en-US')} ${type === 'mcp' ? 'uses' : 'installs'}">⬇ ${compact(count)} ${type === 'mcp' ? 'uses' : 'installs'}</span>
+    ${rateMini(rateKey(type === 'mcp' ? 'mcp' : 'skill', r.id))}
     ${r.verified ? '<span>verified</span>' : ''}
     ${r.stars ? `<span title="Stars on the repo it lives in">★ ${compact(r.stars)}</span>` : ''}
   </div>
 </article>`;
 }
 function popSection(type) {
-  const list = (type === 'mcp' ? eco.mcpTop : eco.skillsTop) || [];
+  const list = { mcp: eco.mcpTop, skills: eco.skillsTop }[type] || [];
   if (!list.length) return '';
   const src = type === 'mcp'
     ? '<a href="https://smithery.ai" target="_blank" rel="noopener">Smithery</a>, ranked by how many times each server has been used'
@@ -2223,8 +2393,8 @@ function ecoPage(type) {
   <dl class="stats eco-stats">
     <div><dt>Repos tracked</dt><dd>${list.length}</dd></div>
     <div><dt>Combined stars</dt><dd>${compact(list.reduce((s, r) => s + r.count, 0))}</dd></div>
-    <div><dt>${weekStars ? 'Stars gained, 7 days' : 'New in 30 days'}</dt><dd>${weekStars ? `+${compact(weekStars)}` : list.filter((r) => NOW - Date.parse(r.createdAt) < 30 * DAY).length}</dd></div>
-    <div><dt>${reg ? `Registry, last ${reg.days === 1 ? '24h' : `${reg.days} days`}` : 'Single skills'}</dt><dd>${reg ? compact(reg.total) : counts.skill || 0}</dd></div>
+    <div><dt>${weekStars ? 'Stars gained, 7 days' : 'New in 30 days'}</dt><dd>${weekStars ? `+${compact(weekStars)}` : list.filter((r) => NOW - Date.parse(r.createdAt || r.firstSeen) < 30 * DAY).length}</dd></div>
+    <div><dt>${reg ? `Registry, last ${reg.days === 1 ? '24h' : `${reg.days} days`}` : type === 'skills' ? 'Single skills' : 'Found in 7 days'}</dt><dd>${reg ? compact(reg.total) : type === 'skills' ? counts.skill || 0 : list.filter((r) => NOW - Date.parse(r.firstSeen) < 7 * DAY).length}</dd></div>
   </dl>
 </section>
 
@@ -2237,7 +2407,7 @@ ${popSection(type)}
       ${Object.entries(cfg.kinds).filter(([k]) => counts[k]).map(([k, l]) => `<button type="button" class="chip" data-ekind="${k}" aria-pressed="false">${esc(l)} <small>${counts[k]}</small></button>`).join('')}
     </div>
     <div class="eco-tools">
-      <label class="eco-search"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="m20 20-4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><input id="eq" type="search" placeholder="Search ${type === 'mcp' ? 'servers' : 'skills'}…" aria-label="Search" autocomplete="off"></label>
+      <label class="eco-search"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="m20 20-4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><input id="eq" type="search" placeholder="Search ${ECO_WORDS[type][1]}…" aria-label="Search" autocomplete="off"></label>
       <label class="ntool-pick"><select id="efield" aria-label="Filter by field">
         <option value="">All fields</option>
         ${[...FIELDS.map(([k]) => k), 'general'].filter((k) => fieldCount[k]).map((k) => `<option value="${k}">${esc(FIELD_NAME[k])} (${fieldCount[k]})</option>`).join('')}
@@ -2247,13 +2417,13 @@ ${popSection(type)}
         ${langs.map(([l, c]) => `<option value="${esc(l)}">${esc(l)} (${c})</option>`).join('')}
       </select></label>` : ''}
       <label class="ntool-pick"><select id="esort" aria-label="Sort by">
-        <option value="trend">Trending</option><option value="stars">Most stars</option><option value="new">Newest</option><option value="upd">Recently updated</option>
+        <option value="trend">Trending</option><option value="stars">Most stars</option><option value="found">Latest found</option><option value="new">Newest</option><option value="upd">Recently updated</option>
       </select></label>
     </div>
   </div>
   ${list.length ? (reg ? `<div class="feed-layout eco-layout"><div>${grid}</div>${registryList(reg)}</div>` : grid) : '<p class="muted">No data yet — it appears after the next full refresh.</p>'}
   ${ad('inline')}
-  <p class="muted small section-note eco-note">Repos come from the GitHub Search API (${type === 'mcp' ? 'MCP topics and descriptions' : 'Agent Skills topics, descriptions and SKILL.md mentions'}), must have been pushed to in the last 90 days, and are ranked by stars gained over the past week. Refreshed every few hours${eco.fetchedAt ? `; last ${time(eco.fetchedAt)}` : ''}.</p>
+  <p class="muted small section-note eco-note">${type === 'cli' || type === 'app' ? `Found through the GitHub Search API, then kept and checked again on every full refresh. Being listed isn't a recommendation: read the source before you install anything.` : `Repos come from the GitHub Search API (${type === 'mcp' ? 'MCP topics and descriptions' : 'Agent Skills topics, descriptions and SKILL.md mentions'}), must have been pushed to in the last 90 days, and are ranked by stars gained over the past week. Refreshed every few hours${eco.fetchedAt ? `; last ${time(eco.fetchedAt)}` : ''}.`}</p>
 </section>`;
   return layout({
     root, path: cfg.path, active: type, title: cfg.title,
@@ -2271,14 +2441,14 @@ ${popSection(type)}
 // star trend, health signals and related picks. Detail data comes from data/details/ (scripts/eco-details.mjs).
 const DETAILS = await readDetails();
 const seg = (s) => s.toLowerCase().replace(/^@/, '').replace(/[^a-z0-9._-]+/g, '-').replace(/^[-.]+|[-.]+$/g, '') || '-';
-const ecoPath = (type, r) => `${ECO[type].path}${r.repo.split('/').map(seg).join('/')}/`;
+const ecoPath = (type, r) => `${ECO[type].path}${r.id.split('/').map(seg).join('/')}/`;
 const skillPath = (s) => `skills/${s.id.split('/').map(seg).join('/')}/`;
 const smitheryPath = (s) => `mcp/smithery/${s.id.split('/').map(seg).join('/')}/`;
 const registryPath = (s) => `mcp/registry/${s.name.split('/').map(seg).join('/')}/`;
 const rootOf = (path) => '../'.repeat(path.split('/').filter(Boolean).length);
 const hueOf = (s) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % 360;
 const tintOf = (s) => `hsl(${hueOf(s)} 68% 62%)`;
-const ecoByRepo = new Map(Object.entries(ECO).flatMap(([type, c]) => c.list.map((r) => [r.repo.toLowerCase(), { type, r }])));
+const ecoByRepo = new Map(Object.entries(ECO).flatMap(([type, c]) => c.all.flatMap((r) => [[r.repo.toLowerCase(), { type, r }], [r.id, { type, r }]])));
 const num = (n, label = '') => `<span data-count="${n}">${compact(n)}</span>${label}`;
 const freshness = (iso) => {
   const d = (NOW - Date.parse(iso)) / DAY;
@@ -2382,26 +2552,30 @@ function edHero({ root, crumbs, color, img, imgRound = false, kicker, name, sub,
 const fieldChips = (fields, root, type) => fields.filter((f) => f !== 'general').map((f) => `<a class="ed-chip" href="${root}${ECO[type].path}?field=${f}">${esc(FIELD_NAME[f])}</a>`).join('');
 const relatedList = (items, root) => `<ul class="similar ed-related">${items.map((x) => `<li><a href="${root}${x.path}"><img class="ecard-av skel" src="${esc(x.img || '')}" alt="" width="24" height="24" loading="lazy" decoding="async"><span>${esc(x.name)}</span><code>${x.meta}</code></a></li>`).join('')}</ul>`;
 
+const SECTION_NAME = { mcp: 'MCP', skills: 'Skills', cli: 'CLIs', app: 'Apps' };
+// A tracked find stays out of search engines until its README has arrived: before that the page says too little.
+const ecoIndexed = (r) => !r.tracked || (r.status !== 'gone' && !!DETAILS[detailKey('gh', r.id)]?.readme?.html);
 function repoDetailPage(type, r, rank) {
   const path = ecoPath(type, r), root = rootOf(path), cfg = ECO[type];
   const d = DETAILS[detailKey('gh', r.id)] || null;
-  const fields = ecoFields(r), [fcls, flabel, ftip] = d?.archived ? ['cold', 'Archived', 'Read-only on GitHub'] : freshness(r.pushedAt);
+  const fields = ecoFields(r), [fcls, flabel, ftip] = r.status === 'gone' ? ['cold', 'No longer available', 'The repo was removed or made private'] : d?.archived || r.status === 'archived' ? ['cold', 'Archived', 'Read-only on GitHub'] : freshness(r.pushedAt);
   const isMcp = type === 'mcp';
-  const tabs = isMcp ? (r.kind === 'server' ? mcpTabs(r.name, d?.install || {}) : []) : skillTabs({ repo: r.repo, install: d?.install, marketplace: d?.marketplace, path: '' });
+  const tabs = isMcp ? (r.kind === 'server' ? mcpTabs(r.name, d?.install || {}) : []) : type !== 'skills' ? (d?.install?.cli || []).map((c, i) => ({ id: `c${i}`, label: c.label, code: c.command, note: 'From the project README. Check what a command does before you run it.' })) : skillTabs({ repo: r.repo, install: d?.install, marketplace: d?.marketplace, path: '' });
   const primary = fields.find((f) => f !== 'general');
   const related = cfg.list.filter((x) => x !== r && (primary ? ecoFields(x).includes(primary) : x.kind === r.kind)).slice(0, 6)
     .map((x) => ({ path: ecoPath(type, x), name: x.name, img: avatar(x.avatar, 48), meta: `★ ${compact(x.count)}` }));
-  const sameOwner = Object.entries(ECO).flatMap(([t, c]) => c.list.filter((x) => x !== r && x.owner === r.owner).map((x) => ({ path: ecoPath(t, x), name: x.name, img: avatar(x.avatar, 48), meta: t === 'mcp' ? 'MCP' : 'Skill' }))).slice(0, 5);
+  const sameOwner = Object.entries(ECO).flatMap(([t, c]) => c.list.filter((x) => x !== r && x.owner === r.owner).map((x) => ({ path: ecoPath(t, x), name: x.name, img: avatar(x.avatar, 48), meta: { mcp: 'MCP', skills: 'Skill', cli: 'CLI', app: 'App' }[t] }))).slice(0, 5);
   const singles = (eco.skillsTop || []).filter((s) => s.repo?.toLowerCase() === r.repo.toLowerCase());
-  const rels = d?.releases || [];
+  const [word, words, installTitle] = ECO_WORDS[type];
+  const rels = d?.releases?.length ? d.releases : r.release ? [r.release] : [];
   const gaps = rels.slice(0, 6).map((x, i, a) => (i ? (Date.parse(a[i - 1].date) - Date.parse(x.date)) / DAY : null)).filter((x) => x != null);
   const cadence = gaps.length ? gaps.reduce((a, b) => a + b, 0) / gaps.length : null;
   const skills = d?.skills || [];
   const body = `
 ${edHero({
     root, color: tintOf(r.id), img: avatar(r.avatar, 176),
-    crumbs: [[cfg.path === 'mcp/' ? 'MCP' : 'Skills', cfg.path], [r.name, path]],
-    kicker: `${cfg.tag[r.kind]} · #${rank + 1} trending ${isMcp ? 'MCP repo' : 'skills repo'}${r.starsPerWeek > 0 ? ` · <span class="trend">↗ +${compact(r.starsPerWeek)} stars this week</span>` : ''}`,
+    crumbs: [[SECTION_NAME[type], cfg.path], [r.name, path]],
+    kicker: `${cfg.tag[r.kind]} · ${r.tracked ? `found ${fmtDate(r.firstSeen)}` : `#${rank + 1} trending ${isMcp ? 'MCP repo' : 'skills repo'}`}${r.starsPerWeek > 0 ? ` · <span class="trend">↗ +${compact(r.starsPerWeek)} stars this week</span>` : ''}`,
     name: r.name, sub: `<a href="https://github.com/${esc(r.owner)}" target="_blank" rel="noopener">${esc(r.owner)}</a><span>/</span>${esc(r.repo.split('/')[1])}`,
     lede: r.description, chips: fieldChips(fields, root, type),
     links: [
@@ -2415,13 +2589,14 @@ ${edHero({
       skills.length ? ['Skills inside', num(d.skillCount || skills.length)] : rels[0] ? ['Latest release', `<code>${esc(rels[0].tag)}</code>`] : ['Last push', ago(r.pushedAt)],
     ].filter(Boolean),
   })}
+${rateBar(repoKey(r.repo), r.name)}
 ${banner()}
 <section class="wrap section" style="--c:${tintOf(r.id)}">
   <div class="feed-layout ed-layout">
     <div class="ed-main">
       ${starChart(r.stars)}
-      ${installCard(tabs, isMcp ? 'Add it to your agent' : 'Install the skills')}
-      ${skills.length > 1 || (skills.length === 1 && !isMcp) ? `<section class="ed-card rv" id="skills">
+      ${installCard(tabs, installTitle)}
+      ${skills.length > 1 || (skills.length === 1 && type === 'skills') ? `<section class="ed-card rv" id="skills">
         <div class="ed-card-head"><div><p class="eyebrow">Inside this repo</p><h2>${d.skillCount > skills.length ? `${skills.length} of ${d.skillCount}` : skills.length} skill${skills.length === 1 ? '' : 's'}</h2></div></div>
         <div class="ed-skills">${skills.map((s, i) => {
           const single = singles.find((x) => x.name === s.name);
@@ -2440,11 +2615,11 @@ ${banner()}
         <p class="eyebrow">At a glance</p><h2>Health</h2>
         <ul class="ed-health">
           <li class="h-${fcls}"><i></i><b>${flabel}</b><span>${ftip} · ${time(r.pushedAt)}</span></li>
-          <li class="h-${r.starsPerWeek > 50 ? 'hot' : r.starsPerWeek > 5 ? 'ok' : 'meh'}"><i></i><b>Momentum</b><span>#${rank + 1} of ${cfg.list.length} by stars gained this week</span></li>
+          ${r.starsPerWeek == null && r.tracked ? '' : `<li class="h-${r.starsPerWeek > 50 ? 'hot' : r.starsPerWeek > 5 ? 'ok' : 'meh'}"><i></i><b>Momentum</b><span>${r.tracked ? `${r.starsPerWeek >= 0 ? '+' : ''}${r.starsPerWeek} stars this week` : `#${rank + 1} of ${cfg.list.length} by stars gained this week`}</span></li>`}
           ${cadence != null ? `<li class="h-${cadence < 14 ? 'hot' : cadence < 45 ? 'ok' : 'meh'}"><i></i><b>Releases</b><span>about every ${cadence < 1 ? '<1' : Math.round(cadence)} day${Math.round(cadence) === 1 ? '' : 's'}</span></li>` : ''}
           ${d?.contributors?.length ? `<li class="h-${d.contributors.length >= 10 ? 'hot' : d.contributors.length >= 3 ? 'ok' : 'meh'}"><i></i><b>Community</b><span>${d.contributors.length >= 12 ? '12+' : d.contributors.length} contributor${d.contributors.length === 1 ? '' : 's'} · ${compact(r.forks)} forks</span></li>` : ''}
         </ul>
-        ${factList([['License', r.license ? esc(r.license) : 'None stated'], ['Language', r.language ? esc(r.language) : null], ['Created', fmtDate(r.createdAt)],
+        ${factList([['License', r.license ? esc(r.license) : 'None stated'], ['Language', r.language ? esc(r.language) : null], ['Created', r.createdAt ? fmtDate(r.createdAt) : null],
           ['Watchers', d?.watchers != null ? compact(d.watchers) : null], ['Files', d?.files ? `${d.files.toLocaleString('en-US')}${d.truncated ? '+' : ''}` : null],
           ['Package', d?.npm ? `<a href="https://www.npmjs.com/package/${esc(d.npm.name)}" target="_blank" rel="noopener">npm ↗</a>` : d?.pypi ? `<a href="https://pypi.org/project/${esc(d.pypi)}/" target="_blank" rel="noopener">PyPI ↗</a>` : null],
           ['Tracked since', fmtDate(r.firstSeen)]])}
@@ -2453,19 +2628,20 @@ ${banner()}
       ${tocCard(d?.readme)}
       ${d?.contributors?.length ? `<div class="side-card"><p class="eyebrow">People</p><h2>Contributors</h2><ul class="ed-people">${d.contributors.map((p, i) => `<li style="--i:${i}"><a href="https://github.com/${esc(p.login)}" target="_blank" rel="noopener" title="${esc(p.login)} · ${p.n.toLocaleString('en-US')} commits"><img class="skel" src="${esc(avatar(p.avatar, 64))}" alt="${esc(p.login)}" width="32" height="32" loading="lazy" decoding="async"></a></li>`).join('')}</ul></div>` : ''}
       ${ad('side')}
-      ${related.length ? `<div class="side-card"><p class="eyebrow">Alternatives</p><h2>Related ${isMcp ? 'servers' : 'skills'}</h2>${relatedList(related, root)}</div>` : ''}
+      ${related.length ? `<div class="side-card"><p class="eyebrow">Alternatives</p><h2>Related ${words}</h2>${relatedList(related, root)}</div>` : ''}
       ${sameOwner.length ? `<div class="side-card"><h2>More from ${esc(r.owner)}</h2>${relatedList(sameOwner, root)}</div>` : ''}
     </aside>
   </div>
 </section>`;
   return layout({
     root, path, active: type, theme: brandTheme(null, tintOf(r.id)), ogFile: `og/${cfg.path.replace(/\/$/, '')}.png`,
-    crumbs: [[cfg.path === 'mcp/' ? 'MCP' : 'Skills', cfg.path], [r.name, path]],
-    title: `${r.name} — ${isMcp ? 'MCP server' : 'Agent Skills'}: install, README & stats | ${SITE_NAME}`,
-    description: `${r.description || r.name} ${isMcp ? 'Install it in Claude Code, Codex, Cursor, VS Code or Gemini CLI' : 'Install the skills in Claude Code, Codex, Cursor and more'}; ${compact(r.count)} GitHub stars.`,
+    crumbs: [[SECTION_NAME[type], cfg.path], [r.name, path]],
+    noindex: !ecoIndexed(r),
+    title: `${r.name} — ${type === 'skills' ? 'Agent Skills' : word}: install, README & stats | ${SITE_NAME}`,
+    description: `${r.description || r.name} ${isMcp ? 'Install it in Claude Code, Codex, Cursor, VS Code or Gemini CLI' : type === 'skills' ? 'Install the skills in Claude Code, Codex, Cursor and more' : 'README, releases and star history'}; ${compact(r.count)} GitHub stars.`,
     jsonld: { '@context': 'https://schema.org', '@type': 'SoftwareSourceCode', name: r.name, description: r.description, codeRepository: r.url, url: `${SITE_URL}/${path}`,
       ...(r.language ? { programmingLanguage: r.language } : {}), ...(r.license ? { license: `https://spdx.org/licenses/${r.license}` } : {}),
-      author: { '@type': 'Person', name: r.owner }, dateCreated: r.createdAt, dateModified: r.pushedAt },
+      author: { '@type': 'Person', name: r.owner }, ...(r.createdAt ? { dateCreated: r.createdAt } : {}), dateModified: r.pushedAt },
     body,
   });
 }
@@ -2490,6 +2666,7 @@ ${edHero({
     links: ['<a class="btn" href="#install">Install ↓</a>', `<a class="btn ghost" href="${esc(s.url)}" target="_blank" rel="noopener">Source ↗</a>`, parent ? `<a class="btn ghost" href="${root}${ecoPath(parent.type, parent.r)}">Whole repo →</a>` : ''],
     stats: [['Installs', num(s.installs)], s.stars ? ['Repo stars', num(s.stars)] : null, s.updatedAt ? ['Updated', ago(s.updatedAt.replace(' ', 'T') + (s.updatedAt.includes('Z') ? '' : 'Z'))] : null, d?.meta?.license ? ['License', esc(d.meta.license)] : null].filter(Boolean),
   })}
+${rateBar(rateKey('skill', s.id), s.name)}
 ${banner()}
 <section class="wrap section" style="--c:${tintOf(s.id)}">
   <div class="feed-layout ed-layout">
@@ -2553,6 +2730,7 @@ ${edHero({
     links: ['<a class="btn" href="#install">Install ↓</a>', `<a class="btn ghost" href="${esc(s.url)}" target="_blank" rel="noopener nofollow">Smithery ↗</a>`, s.homepage && s.homepage !== s.url ? `<a class="btn ghost" href="${esc(s.homepage)}" target="_blank" rel="noopener nofollow">Website ↗</a>` : ''],
     stats: [['Uses', num(s.uses)], d ? ['Tools', num(d.toolCount)] : null, ['Runs', s.remote ? 'Hosted' : 'Locally'], d?.prompts?.length ? ['Prompts', num(d.prompts.length)] : null, s.createdAt ? ['Listed', ago(s.createdAt)] : null].filter(Boolean),
   })}
+${rateBar(rateKey('mcp', s.id), s.name)}
 ${banner()}
 <section class="wrap section" style="--c:${tintOf(s.id)}">
   <div class="feed-layout ed-layout">
@@ -2601,6 +2779,7 @@ ${edHero({
     links: [tabs.length ? '<a class="btn" href="#install">Install ↓</a>' : '', s.url ? `<a class="btn ghost" href="${esc(s.url)}" target="_blank" rel="noopener nofollow">Website ↗</a>` : '', s.repo && s.repo !== s.url ? `<a class="btn ghost" href="${esc(s.repo)}" target="_blank" rel="noopener nofollow">Source ↗</a>` : '', tracked ? `<a class="btn ghost" href="${root}${ecoPath(tracked.type, tracked.r)}">Full repo page →</a>` : ''],
     stats: [['Version', `<code>${esc(s.version)}</code>`], ['Runs', remote ? (run ? 'Hosted or local' : 'Hosted') : 'Locally'], ['Packages', esc(s.packages.join(', ') || '—')], ['Published', fmtDate(s.publishedAt)]],
   })}
+${rateBar(repo ? repoKey(repo) : rateKey('registry', s.name), s.title)}
 ${banner()}
 <section class="wrap section" style="--c:${tintOf(s.name)}">
   <div class="feed-layout ed-layout">
@@ -2624,9 +2803,72 @@ ${banner()}
   });
 }
 
+// ── daily finds (scripts/daily.mjs) ───────────────────────
+const FOUND_TYPES = { skill: ['Skill', 'Skills'], mcp: ['MCP server', 'MCP servers'], cli: ['CLI', 'CLIs'], app: ['App', 'Apps'] };
+const FOUND_DAYS = 14;
+const foundPath = (it) => {
+  const known = it.repo && (ecoByRepo.get(it.repo.toLowerCase()) || ecoByRepo.get(it.id));
+  const p = known ? ecoPath(known.type, known.r) : it.source === 'registry' ? registryPath({ name: it.id }) : it.source === 'smithery' ? smitheryPath(it) : it.source === 'claude-plugins' ? skillPath(it) : null;
+  return p && ECO_PAGES.has(p) ? p : null;
+};
+const foundKey = (it) => (it.repo ? repoKey(it.repo) : rateKey(it.source === 'registry' ? 'registry' : it.type === 'mcp' ? 'mcp' : it.type === 'skill' ? 'skill' : 'tool', it.id));
+const foundCounts = (items) => Object.entries(FOUND_TYPES).map(([k, [one, many]]) => { const n = items.filter((i) => i.type === k).length; return n && `${n} ${n === 1 ? one : many}`; }).filter(Boolean).join(', ');
+const foundLabel = (d) => (d === dayKey(snap.generatedAt) ? 'Today' : d === dayKey(new Date(NOW - DAY).toISOString()) ? 'Yesterday' : new Date(d).toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' }));
+function foundRow(it, root) {
+  const p = foundPath(it), href = p ? root + p : it.url;
+  const img = it.avatar || (it.repo ? `https://github.com/${encodeURIComponent(it.repo.split('/')[0])}.png` : '');
+  return `<li class="frow" data-type="${it.type}">
+    <img class="ecard-av skel" src="${esc(/github/.test(img) ? avatar(img) : img)}" alt="" width="40" height="40" loading="lazy" decoding="async">
+    <div class="frow-id"><h3><a href="${esc(href)}"${p ? '' : ' target="_blank" rel="noopener nofollow"'}>${esc(it.name)}</a></h3>
+      <p>${esc(clampDesc(it.description || '', 180))}</p>
+      <small><b>${FOUND_TYPES[it.type][0]}</b><span>${esc(it.owner || '')}</span>${it.language ? `<span>${esc(it.language)}</span>` : ''}${it.stars != null ? `<span>★ ${compact(it.stars)}</span>` : ''}</small></div>
+    ${rate(foundKey(it), it.name, 'rate-sm')}
+  </li>`;
+}
+function foundSection(root) {
+  const day = DAILY[0];
+  if (!day) return '';
+  const today = day.date === dayKey(snap.generatedAt);
+  // One of each type first, so a day full of skills still shows its CLI.
+  const firsts = Object.keys(FOUND_TYPES).map((k) => day.items.find((i) => i.type === k)).filter(Boolean);
+  const pick = [...firsts, ...day.items.filter((i) => !firsts.includes(i))].slice(0, 6);
+  return `<section id="found" class="wrap section">
+  <div class="section-head"><h2>${today ? 'New today' : `New on ${fmtDate(day.date).replace(/, \d{4}$/, '')}`}</h2><p class="muted small section-note">${foundCounts(day.items)}, found automatically.</p></div>
+  <ul class="flist flist-2">${pick.map((i) => foundRow(i, root)).join('')}</ul>
+  <p class="more-link"><a class="btn ghost" href="${root}new/">See everything new, day by day →</a></p>
+</section>`;
+}
+function foundPage() {
+  const root = '../', days = DAILY.slice(0, FOUND_DAYS), all = days.flatMap((d) => d.items);
+  const n = (k) => all.filter((i) => i.type === k).length;
+  const body = `
+<section class="wrap hero hero-sm">
+  <p class="eyebrow">Daily finds</p>
+  <h1>New AI tools, every day</h1>
+  <p class="lede">Agent skills, MCP servers, CLIs and apps that showed up for the first time. The site searches GitHub and the official MCP Registry by itself several times a day and lists each find once.</p>
+</section>
+${banner()}
+<section class="wrap section found">
+  <div class="echips" role="group" aria-label="Filter by type">
+    <button type="button" class="chip on" data-ftype="all" aria-pressed="true">All <small>${all.length}</small></button>
+    ${Object.entries(FOUND_TYPES).filter(([k]) => n(k)).map(([k, l]) => `<button type="button" class="chip" data-ftype="${k}" aria-pressed="false">${l[1]} <small>${n(k)}</small></button>`).join('')}
+  </div>
+  ${days.map((d) => `<section class="fday" id="d-${d.date}"><header><h2>${foundLabel(d.date)}</h2><p>${fmtDate(d.date)}</p><p class="muted small">${foundCounts(d.items)}</p></header><ul class="flist">${d.items.map((i) => foundRow(i, root)).join('')}</ul></section>`).join('')}
+  <p class="muted small section-note">Showing the last ${days.length} day${days.length === 1 ? '' : 's'} with finds. Days follow UTC. Being listed here isn't a recommendation: check the source before you install anything.</p>
+</section>`;
+  return layout({
+    root, path: 'new/', active: 'new', title: `New AI Skills, MCP Servers, CLIs & Apps Today | ${SITE_NAME}`,
+    stageArt: wall([...new Map(all.filter((i) => i.avatar).map((i) => [i.avatar, i])).values()].slice(0, 24).map((i) => `<a href="${esc(foundPath(i) ? root + foundPath(i) : i.url)}" title="${esc(i.name)}" aria-label="${esc(i.name)}"><img src="${esc(/github/.test(i.avatar) ? avatar(i.avatar, 128) : i.avatar)}" alt="" width="80" height="80" loading="lazy" decoding="async"></a>`)),
+    og: { kicker: 'Daily finds', title: 'New AI tools, every day', sub: 'Skills, MCP servers, CLIs and apps' },
+    description: `New today: ${days[0].items.slice(0, 4).map((i) => i.name).join(', ')} and more. Agent skills, MCP servers, AI CLIs and apps, discovered daily.`,
+    jsonld: { '@context': 'https://schema.org', '@type': 'ItemList', name: 'New AI tools', itemListElement: days[0].items.slice(0, 50).map((i, k) => ({ '@type': 'ListItem', position: k + 1, name: i.name, url: foundPath(i) ? `${SITE_URL}/${foundPath(i)}` : i.url })) },
+    body,
+  });
+}
+
 // Every detail page, by path (first one wins if two items slug to the same place).
 const ECO_PAGES = new Map();
-for (const [type, c] of Object.entries(ECO)) c.list.forEach((r, i) => { const p = ecoPath(type, r); if (!ECO_PAGES.has(p)) ECO_PAGES.set(p, { lastmod: r.pushedAt, index: true, render: () => repoDetailPage(type, r, i) }); });
+for (const [type, c] of Object.entries(ECO)) c.all.forEach((r, i) => { const p = ecoPath(type, r); if (!ECO_PAGES.has(p)) ECO_PAGES.set(p, { lastmod: r.pushedAt, index: ecoIndexed(r), render: () => repoDetailPage(type, r, i) }); });
 for (const s of eco.skillsTop || []) { const p = skillPath(s); if (!ECO_PAGES.has(p)) ECO_PAGES.set(p, { lastmod: s.updatedAt ? new Date(`${s.updatedAt.replace(' ', 'T')}${/Z|[+-]\d\d:?\d\d$/.test(s.updatedAt) ? '' : 'Z'}`).toISOString() : null, index: true, render: () => skillDetailPage(s) }); }
 for (const s of eco.mcpTop || []) { const p = smitheryPath(s); if (!ECO_PAGES.has(p)) ECO_PAGES.set(p, { lastmod: s.createdAt, index: true, render: () => smitheryDetailPage(s) }); }
 for (const s of (eco.registry?.servers || []).slice(0, 30)) { const p = registryPath(s); if (!ECO_PAGES.has(p)) ECO_PAGES.set(p, { lastmod: s.publishedAt, index: false, render: () => registryDetailPage(s) }); }
@@ -3020,6 +3262,8 @@ await writeFile(ARCHIVE, `{\n${Object.entries(archive).filter(([, l]) => l.lengt
 await out('companies/index.html', companiesIndexPage());
 await out('privacy/index.html', privacyPage());
 await out('contact/index.html', contactPage());
+await out('advertise/index.html', advertisePage());
+if (DAILY.length) await out('new/index.html', foundPage());
 if (RESETS.length) await out('resets/index.html', resetsPage());
 for (const c of companies) await out(`${coPath(c)}index.html`, companyPage(c));
 
@@ -3037,9 +3281,13 @@ await out('data.json', JSON.stringify({
   benchmarkSource: BENCH_SOURCE,
   skills: ECO.skills.list.map(({ stars, avatar, ...r }) => r),
   mcp: ECO.mcp.list.map(({ stars, avatar, ...r }) => r),
+  clis: ECO.cli.list.map(({ stars, avatar, ...r }) => r),
+  apps: ECO.app.list.map(({ stars, avatar, ...r }) => r),
   resets: Object.fromEntries(RESETS.map((p) => [p.key, p.events])),
   ...(oc ? { opencodeUsage: { source: OPENCODE_SOURCE, updatedAt: oc.updatedAt, pastWeek: oc.leaderboard.pastWeek } } : {}),
 }));
+// What visitors may rate; the ratings Worker refuses anything else.
+await out('rate-keys.json', JSON.stringify({ generatedAt: snap.generatedAt, keys: [...RATE_KEYS].sort() }));
 // Tiny file the open page polls to announce new updates without a full reload of data.json.
 await out('version.json', JSON.stringify({
   generatedAt: snap.generatedAt,
@@ -3063,7 +3311,9 @@ await out('search.json', JSON.stringify({ generatedAt: snap.generatedAt, items: 
     { t: 'page', n: 'Models', s: `${models.length} models, benchmarks, leaderboard, showdown`, u: 'models/', k: 'llm benchmarks leaderboard showdown pricing context' },
     { t: 'page', n: 'Learn', s: 'How AI models actually work, narrated', u: 'learn/', k: 'guide course explain tutorial' },
   ] : []),
-  ...Object.values(ECO).filter((c) => c.list.length).map((c) => ({ t: 'page', n: c.eyebrow, s: c.lede.slice(0, 90) + '…', u: c.path, k: c.path === 'mcp/' ? 'mcp servers' : 'skills claude' })),
+  ...Object.values(ECO).filter((c) => c.list.length).map((c) => ({ t: 'page', n: c.eyebrow, s: c.lede.slice(0, 90) + '…', u: c.path, k: { 'mcp/': 'mcp servers', 'skills/': 'skills claude', 'clis/': 'cli terminal command line', 'apps/': 'app desktop web mobile' }[c.path] })),
+  ...(DAILY.length ? [{ t: 'page', n: 'New today', s: 'Skills, MCP servers, CLIs and apps found each day', u: 'new/', k: 'daily new discover skills mcp cli apps latest' }] : []),
+  { t: 'page', n: 'Advertise', s: 'Open ad spaces on this site', u: 'advertise/', k: 'sponsor ads advertising banner contact' },
   { t: 'page', n: 'RSS feed', s: 'Subscribe to every update', u: 'feed.xml', k: 'rss atom subscribe' },
   ...tools.map((t) => ({ t: 'tool', n: t.name, s: `${t.vendor} · ${CATEGORIES[t.category]?.short || t.category}${t.latestRelease?.version ? ` · ${t.latestRelease.version}` : ''}`, u: `tools/${t.id}/`, k: `${t.blurb || t.description || ''} ${t.discovered ? 'trending' : ''}`.toLowerCase(), d: t.latest?.date, ...srTool(t) })),
   ...(LOCAL.length ? [{ t: 'page', n: 'Run AI at home', s: 'Which open models your computer can run', u: 'local/', k: 'local ollama llama.cpp lm studio mlx gpu vram calculator hardware offline self-host' }, ...LOCAL_SECTIONS.map(([id, title]) => ({ t: 'learn', n: title, s: 'Run AI at home', u: `local/#${id}`, k: id }))] : []),
@@ -3073,7 +3323,7 @@ await out('search.json', JSON.stringify({ generatedAt: snap.generatedAt, items: 
   ...labs.map((l) => ({ t: 'lab', n: l[0].lab, s: `${l.length} model${l.length === 1 ? '' : 's'}`, u: labPath(l[0].labId), c: l[0].color, i: srIcon(`lab-${l[0].labId}`) })),
   ...models.map((m) => ({ t: 'model', n: m.name, s: `${m.lab} · ${tokens(m.context)} ctx · ${priceLine(m)}`, u: modelPath(m), k: `${m.id} ${m.reasoning ? 'reasoning' : ''} ${m.openWeights ? 'open weights' : ''} ${m.free ? 'free' : ''} ${m.modalities.join(' ')}`.toLowerCase(), d: m.date, c: m.color, i: srIcon(`lab-${m.labId}`) })),
   ...news.map((n) => { const t = byId[n.toolIds[0]]; return { t: 'news', n: n.title, s: `${n.tag}${t ? ` · ${t.name}` : ''}`, u: n.url, x: 1, k: (n.summary || '').slice(0, 160).toLowerCase(), d: n.date, ...(t ? srTool(t) : {}) }; }),
-  ...Object.entries(ECO).flatMap(([type, c]) => c.list.map((r) => ({ t: type, n: r.name, s: `${r.repo} · ${c.tag[r.kind] || r.kind}`, u: ecoPath(type, r), k: `${r.description || ''} ${r.topics.join(' ')}`.slice(0, 200).toLowerCase() }))),
+  ...Object.entries(ECO).flatMap(([type, c]) => c.all.map((r) => ({ t: type, n: r.name, s: `${r.repo} · ${c.tag[r.kind] || r.kind}`, u: ecoPath(type, r), k: `${r.description || ''} ${r.topics.join(' ')}`.slice(0, 200).toLowerCase() }))),
   ...allItems.map((i) => { const t = byId[i.toolId]; return { t: 'update', n: i.title, s: `${t.name} · ${KIND[i.kind]}${i.version ? ` · ${i.version}` : ''}`, u: i.url, x: 1, k: `${t.name} ${i.version || ''}`.toLowerCase(), d: i.date, ...srTool(t) }; }),
   ...snap.discussions.map((d) => { const t = byId[d.toolId]; return { t: 'discussion', n: d.title, s: `Hacker News${t ? ` · ${t.name}` : ''}`, u: d.hnUrl || d.url, x: 1, k: t ? t.name.toLowerCase() : '', d: d.date, ...(t ? srTool(t) : {}) }; }),
 ] }));
@@ -3083,6 +3333,7 @@ await out('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>
 <url><loc>${SITE_URL}/news/</loc><lastmod>${snap.generatedAt}</lastmod><changefreq>hourly</changefreq><priority>0.9</priority></url>
 ${RESETS.length ? `<url><loc>${SITE_URL}/resets/</loc><lastmod>${RESETS_ALL[0].date}</lastmod><changefreq>daily</changefreq><priority>0.8</priority></url>\n` : ''}<url><loc>${SITE_URL}/privacy/</loc><lastmod>${new Date(PRIVACY_UPDATED + ' UTC').toISOString()}</lastmod><changefreq>yearly</changefreq><priority>0.2</priority></url>
 <url><loc>${SITE_URL}/contact/</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>
+<url><loc>${SITE_URL}/advertise/</loc><changefreq>monthly</changefreq><priority>0.4</priority></url>${DAILY.length ? `\n<url><loc>${SITE_URL}/new/</loc><lastmod>${snap.generatedAt}</lastmod><changefreq>daily</changefreq><priority>0.9</priority></url>` : ''}
 <url><loc>${SITE_URL}/my-feed/</loc><lastmod>${snap.generatedAt}</lastmod><changefreq>weekly</changefreq><priority>0.6</priority></url>
 ${models.length ? `<url><loc>${SITE_URL}/models/</loc><lastmod>${models[0].date}</lastmod><changefreq>daily</changefreq><priority>0.9</priority></url>\n` : ''}${labs.map((l) => `<url><loc>${SITE_URL}/${labPath(l[0].labId)}</loc><lastmod>${l[0].date}</lastmod><changefreq>daily</changefreq><priority>0.7</priority></url>\n`).join('')}${models.map((m) => `<url><loc>${SITE_URL}/${modelPath(m)}</loc><lastmod>${snap.benchmarks?.fetchedAt || m.date}</lastmod><changefreq>weekly</changefreq><priority>0.6</priority></url>\n`).join('')}${LOCAL.length ? `<url><loc>${SITE_URL}/local/</loc><lastmod>${snap.generatedAt}</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
 ` : ''}${models.length ? LEARN_LANGS.filter(([k]) => k !== 'en').map(([k]) => `<url><loc>${SITE_URL}/${learnPath(k)}</loc><lastmod>${snap.generatedAt}</lastmod><changefreq>weekly</changefreq><priority>0.6</priority></url>\n`).join('') : ''}${models.length ? `<url><loc>${SITE_URL}/learn/</loc><lastmod>${snap.generatedAt}</lastmod><changefreq>weekly</changefreq><priority>0.7</priority></url>

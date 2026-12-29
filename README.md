@@ -21,9 +21,17 @@ A live tracker of the latest releases, patches, changelogs and community discuss
 
 The `/resets/` page also includes a DeepSeek direct-API pricing clock with local-time windows, a live countdown and cached/uncached rates. Rates and the China holiday calendar are maintained in `src/deepseek-clock.js`; update them when DeepSeek pricing or annual holiday schedules change.
 
-### Trending auto-discovery
+### Trending & daily auto-discovery
 
-On every refresh, `scripts/discover.mjs` searches GitHub for repos in the niche (coding-agent / AI-IDE topics and descriptions), filters out skill packs, guides, MCP servers, proxies and other companion utilities, and keeps only tools that shipped a stable GitHub Release in the last 60 days. Their release notes become their changelog on the site, and a daily star history ranks them by star velocity. Tune it via `DISCOVERY` in `scripts/sources.mjs` (`allow` / `deny` lists, star threshold).
+On every full refresh, `scripts/discover.mjs` searches GitHub for repos in the niche (coding-agent / AI-IDE topics and descriptions), filters out skill packs, guides, MCP servers, proxies and other companion utilities, and keeps only tools that shipped a stable GitHub Release in the last 60 days. Their release notes become their changelog on the site, and a daily star history ranks them by star velocity. Tune it via `DISCOVERY` in `scripts/sources.mjs` (`allow` / `deny` lists, star threshold).
+
+Daily discovery (`scripts/daily.mjs`, `scripts/discover.mjs`, `scripts/ecosystem.mjs`) also publishes newly discovered **Agent Skills**, **MCP servers**, **AI CLIs** and **AI developer apps** to `data/daily.json` (60-day rolling archive, capped at 24 best-first items per type per day):
+
+- **Permanent ledger (`data/seen.json`)**: append-only map of canonical item key (`repo:<owner/name>`, or `skill:<id>`, `mcp:<smithery id>`, `registry:<name>`) to the ISO timestamp it was first seen. Every qualifying candidate is recorded *before* display caps are applied so repos that fall out of a top list and return later keep their true `firstSeen` and are never flagged new again.
+- **Permanent catalog & tracking (`data/tracked.json`, `scripts/track.mjs`)**: saves every find from `data/daily.json` plus all currently qualifying CLIs and apps from `searchDailyTools` (excluding curated `TOOLS`, `snapshot.discovered`, and lookalike/star-farm repos) in a one-item-per-line catalog so nothing is lost when it leaves the 60-day feed or drops below a star threshold. On full runs, GitHub-backed items are refreshed in batched GraphQL queries (`TRACKING` in `scripts/sources.mjs`), keeping ~90 days of daily star points and thinning older history to weekly points, preserving original `key`/`id` across repo renames, and marking repos `"gone"` only after repeated confirmed `NOT_FOUND` responses (never on outages or partial errors). `QUICK=1` runs skip tracking entirely.
+- **Detail backfill & CLI install extraction (`scripts/eco-details.mjs`)**: tracked GitHub items receive README, release, and install detail files under `data/details/` (`detailKey('gh', id)`) within a shared per-run budget that reserves capacity for existing Skills/MCP pages and fills the tracked backlog newest and most-starred first, while keeping tracked items protected during unused-file cleanup. Literal CLI install commands (`brew`, global `npm`/`pnpm`/`bun`, `npx`, `pip`/`pipx`/`uv tool`, `cargo`, `go`, `curl | sh`, `winget`, `scoop`) are extracted into `install.cli` (up to 4 sanitized single-line commands).
+- **Broader CLI & app discovery**: `searchDailyTools` in `scripts/discover.mjs` queries GitHub Search (spaced by 2.1 s to stay under 30 req/min) with tiered star bars for fresh (≤7d), young (≤30d) and established repos, excluding awesome lists, tutorials, courses, papers, skill packs, MCP servers, forks, archived repos, star-farm/lookalike droppers (`isSuspiciousRepo` in `scripts/daily.mjs`) and tools already in `TOOLS`.
+- **Quality & reliability**: official MCP Registry entries pass a strict quality filter (real description, repo or website, no test/demo names, max 1 server per owner/day), and GitHub candidates are filtered for star-farms and lookalike malware droppers before entering `data/daily.json` or `data/tracked.json`. Each source fails independently and keeps prior data; a missing or unreadable ledger never floods `data/daily.json`; `QUICK=1` runs leave `data/seen.json`, `data/daily.json`, and `data/tracked.json` intact when unchanged. Tune queries, thresholds and `allow` / `deny` lists via `DAILY` and `TRACKING` in `scripts/sources.mjs`.
 
 A GitHub Actions workflow checks every source for new releases every 10 minutes (using conditional requests, so unchanged repos cost nothing) and rebuilds + deploys only when something shipped; a full refresh (trending discovery, stars, HN) runs every 3 hours. An always-on watcher job (`.github/workflows/watch.yml`) also checks every source once a minute and triggers a deploy the moment something ships (~2–3 min from release to live). Open pages poll a tiny `version.json` and show a "new updates" prompt as soon as a new build lands. If a source fails, the previous snapshot for that source is kept.
 
@@ -62,6 +70,14 @@ Adsterra units are configured with optional repository variables:
 - `ADSTERRA_SIDE_SRC` — 300×250 sidebar iframe script URL (`https://.../<code>/<32-hex-key>`).
 
 When set, Adsterra takes precedence over AdSense for those placements and `npm run check:ads` verifies the built homepage scripts, sidebar key, single native container, and absence of leftover `<!--ad:...-->` markers.
+
+### Selling a space directly
+
+Spaces the ad networks don't fill show "This space is open" and link to `/advertise/`, at most one banner and one sidebar per page (two banners on the homepage). To put a company in one, add a booking to `BOOKINGS` in `scripts/sponsors.mjs` (the fields are explained there; images go in `static/sponsors/`) and push. It is labelled "Sponsored", takes priority over ad networks, and ends by itself after its `until` date.
+
+## Ratings
+
+Visitors can rate models, tools, companies, repos, skills, MCP servers, CLIs and apps from 1 to 5 stars without an account. `src/ratings.js` talks to a Cloudflare Worker with a D1 database (`ratings/`; deploy steps are at the top of `ratings/wrangler.toml`). Each build publishes `/rate-keys.json`, and the Worker refuses anything not in it. Set the repo variable `RATINGS_API` to the Worker URL to show the stars; without it the site has no rating widgets.
 
 ## My feed
 

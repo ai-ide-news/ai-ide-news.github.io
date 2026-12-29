@@ -5,7 +5,9 @@ import { XMLParser } from 'fast-xml-parser';
 import { marked } from 'marked';
 import sanitizeHtml from 'sanitize-html';
 import { TOOLS, HN_MATCH, HN_QUERIES, DISCOVERY } from './sources.mjs';
-import { searchCandidates, toTool } from './discover.mjs';
+import { searchCandidates, toTool, searchDailyTools } from './discover.mjs';
+import { loadSeen, saveSeen, loadDaily, saveDaily, updateDaily } from './daily.mjs';
+import { loadTracked, saveTracked, updateTracked, excludedRepos } from './track.mjs';
 import { NEWS_FEEDS, LAB_ACCOUNTS, fetchX, pickNews, newsImages } from './news.mjs';
 import { resolveHandles, toolsByHandle } from './xaccounts.mjs';
 import { fetchModels, fetchProviders, fetchModelsDev, mergeProviders } from './models.mjs';
@@ -340,7 +342,7 @@ function starVelocity(history) {
   return days >= 1 ? Math.round(((s1 - s0) / days) * 7) : null;
 }
 
-async function discover(prev, report) {
+async function discover(prev, report, seen = null) {
   if (QUICK) return prev.discovered || [];
   const prevById = new Map((prev.discovered || []).map((d) => [d.id, d]));
   let candidates;
@@ -361,7 +363,7 @@ async function discover(prev, report) {
       const ageDays = Math.max(30, (NOW - Date.parse(r.created_at)) / DAY);
       const velocity = starVelocity(stars);
       qualified.push({
-        ...tool, firstSeen: old?.firstSeen || new Date(NOW).toISOString(), lastQualified: new Date(NOW).toISOString(),
+        ...tool, firstSeen: seen?.[`repo:${r.full_name.toLowerCase()}`] || old?.firstSeen || new Date(NOW).toISOString(), lastQualified: new Date(NOW).toISOString(),
         stars, starsPerWeek: velocity, score: velocity ?? Math.round((r.stargazers_count / ageDays) * 7),
       });
       discoveredItems.set(tool.id, { items, meta, errors: [] });
@@ -383,8 +385,10 @@ async function main() {
   try { prev = JSON.parse(await readFile(SNAPSHOT, 'utf8')); } catch {}
 
   const report = [];
+  const ledgerState = await loadSeen();
+  const seenLedger = ledgerState.healthy ? ledgerState.seen : null;
   const tools = {};
-  const discovered = await discover(prev, report);
+  const discovered = await discover(prev, report, seenLedger);
   const allTools = [...TOOLS, ...discovered.map((d) => ({ ...d, hnMatch: hnPattern(d.name) }))];
   await Promise.all(allTools.map(async (tool) => {
     if (tool.discovered && discoveredItems.has(tool.id)) { // already fetched while qualifying it
@@ -483,8 +487,8 @@ async function main() {
   let benchmarks = prev.benchmarks || null;
   if (!QUICK || !benchmarks || NOW - Date.parse(benchmarks.fetchedAt) > DAY) {
     try {
-      const { scores, missing } = await fetchBenchmarks();
-      benchmarks = { fetchedAt: new Date(NOW).toISOString(), scores };
+      const { scores, missing, meta, sources, index } = await fetchBenchmarks();
+      benchmarks = { fetchedAt: new Date(NOW).toISOString(), scores, meta, sources, index };
       report.push(`${missing.length ? '⚠' : '✓'} Benchmarks             ${Object.keys(scores).length} models scored${missing.length ? ` (missing: ${missing.join(', ')})` : ''}`);
     } catch (e) { report.push(`⚠ Benchmarks: ${e.message} (kept previous)`); }
   }
@@ -516,13 +520,85 @@ async function main() {
 
   // Agent Skills and MCP servers (GitHub search + the official MCP Registry): full runs only, or when over 6 hours old.
   let ecosystem = prev.ecosystem || null;
+  const ecoCollector = { failed: new Set() };
+  let ecoRefreshed = false;
   if (!QUICK || !ecosystem || NOW - Date.parse(ecosystem.fetchedAt) > DAY / 4) {
-    ecosystem = { ...await fetchEcosystem({ get, ghHeaders, prev: ecosystem || {}, now: NOW, report }), fetchedAt: new Date(NOW).toISOString() };
+    ecosystem = { ...await fetchEcosystem({ get, ghHeaders, prev: ecosystem || {}, now: NOW, report, seen: seenLedger, collector: ecoCollector }), fetchedAt: new Date(NOW).toISOString() };
+    ecoRefreshed = true;
+  }
+  // Daily discovery ledger (data/seen.json) and feed (data/daily.json): runs on full refreshes and whenever
+  // ecosystem refreshed. Quick runs without an ecosystem refresh leave both files untouched.
+  let dailyOut = null;
+  let dailyTools = { cli: [], app: [], failed: new Set() };
+  if (!QUICK || ecoRefreshed) {
+    if (!QUICK) {
+      const skipRepos = new Set([
+        ...(ecoCollector.skills || ecosystem?.skills || []).map((r) => r.id.toLowerCase()),
+        ...(ecoCollector.mcp || ecosystem?.mcp || []).map((r) => r.id.toLowerCase()),
+        ...discovered.filter((d) => d.github).map((d) => d.github.toLowerCase()),
+      ]);
+      try {
+        dailyTools = await searchDailyTools({ get, ghHeaders, now: NOW, report, skipRepos });
+      } catch (e) {
+        report.push(`⚠ Daily CLI/app discovery: ${e.message} (kept previous)`);
+      }
+    }
+    const prevDaily = await loadDaily();
+    const candidates = {
+      ...(ecoCollector.skills ? { skills: ecoCollector.skills } : {}),
+      ...(ecoCollector.mcp ? { mcp: ecoCollector.mcp } : {}),
+      ...(ecoCollector.registry ? { registry: ecoCollector.registry } : {}),
+      ...(ecoCollector.skillsTop ? { skillsTop: ecoCollector.skillsTop } : {}),
+      ...(ecoCollector.mcpTop ? { mcpTop: ecoCollector.mcpTop } : {}),
+      ...(dailyTools.cli.length ? { cli: dailyTools.cli } : {}),
+      ...(dailyTools.app.length ? { app: dailyTools.app } : {}),
+    };
+    if (!ledgerState.healthy) {
+      report.push(`⚠ Daily ledger: ${ledgerState.error} (${ledgerState.missing ? 'seeding baseline only, no items declared new' : 'kept previous files untouched'})`);
+    }
+    dailyOut = updateDaily({ seen: ledgerState.seen, ledgerHealthy: ledgerState.healthy, prevDaily, candidates, now: NOW });
+    for (const d of discovered) {
+      if (d.github) {
+        const k = `repo:${d.github.toLowerCase()}`;
+        if (!Object.hasOwn(dailyOut.seen, k)) dailyOut.seen[k] = d.firstSeen || new Date(NOW).toISOString();
+      }
+    }
+    if (ledgerState.healthy) {
+      const b = dailyOut.addedByType;
+      report.push(`✓ Daily discovery        +${dailyOut.added} new today (${b.skill} skills, ${b.mcp} mcp, ${b.cli} cli, ${b.app} app; ${Object.keys(dailyOut.seen).length} seen)`);
+    }
+  }
+  // Permanent catalog & live tracking (data/tracked.json): full runs only, never in QUICK runs.
+  let trackedOut = null;
+  let trackedItems = [];
+  if (!QUICK) {
+    const prevTracked = await loadTracked();
+    trackedItems = prevTracked.items;
+    try {
+      const dailyForTrack = dailyOut ? dailyOut.daily : await loadDaily();
+      const seenForTrack = dailyOut ? dailyOut.seen : ledgerState.seen;
+      trackedOut = await updateTracked({
+        prev: prevTracked,
+        daily: dailyForTrack,
+        cli: dailyTools.cli,
+        app: dailyTools.app,
+        seen: seenForTrack,
+        ecosystem,
+        excludeRepos: excludedRepos({ tools: TOOLS, discovered }),
+        token: GH_TOKEN,
+        now: NOW,
+        report,
+      });
+      trackedItems = trackedOut.tracked.items;
+    } catch (e) {
+      trackedOut = null;
+      report.push(`⚠ Tracked catalog: ${e.message} (kept previous)`);
+    }
   }
   // Detail pages (README, skills inside, releases, tools, install commands); cached per item in data/details/.
   // Full runs only: each repo costs four GitHub API calls.
   if (ecosystem && !QUICK) {
-    try { await fetchDetails({ eco: ecosystem, get, ghHeaders, report }); } catch (e) { report.push(`⚠ Skill & MCP details: ${e.message} (kept previous)`); }
+    try { await fetchDetails({ eco: ecosystem, tracked: trackedItems, get, ghHeaders, report }); } catch (e) { report.push(`⚠ Skill & MCP details: ${e.message} (kept previous)`); }
   }
 
   // X: every tool's own account (found automatically, like the tools themselves) plus the AI labs.
@@ -560,7 +636,7 @@ async function main() {
   // Did anything actually ship? (Ignores HN vote counts, which move constantly.)
   const fingerprint = (t) => Object.values(t || {}).flatMap((e) => e.items.map((i) => `${i.id}|${i.version || ''}|${i.title}`)).sort().join('\n');
   const ids = (list) => (list || []).map((d) => d.id).sort().join();
-  const changed = fingerprint(tools) !== fingerprint(prev.tools) || ids(discovered) !== ids(prev.discovered) || ids(news) !== ids(prev.news) || ids(models) !== ids(prev.models) || ids(ecosystem?.skills) !== ids(prev.ecosystem?.skills) || ids(ecosystem?.mcp) !== ids(prev.ecosystem?.mcp) || resetsChanged(resets, prev.resets) || providersFresh !== providersAt;
+  const changed = fingerprint(tools) !== fingerprint(prev.tools) || ids(discovered) !== ids(prev.discovered) || ids(news) !== ids(prev.news) || ids(models) !== ids(prev.models) || ids(ecosystem?.skills) !== ids(prev.ecosystem?.skills) || ids(ecosystem?.mcp) !== ids(prev.ecosystem?.mcp) || resetsChanged(resets, prev.resets) || providersFresh !== providersAt || (dailyOut?.added > 0);
   const newIds = new Set(Object.values(prev.tools || {}).flatMap((e) => e.items.map((i) => i.id)));
   const oldModels = new Set((prev.models || []).map((m) => m.id));
   const fresh = [...Object.values(tools).flatMap((e) => e.items).filter((i) => !newIds.has(i.id)), ...(prev.models ? models.filter((m) => !oldModels.has(m.id)).map((m) => ({ title: `New model: ${m.name}` })) : [])];
@@ -570,6 +646,13 @@ async function main() {
 
   await mkdir(new URL('../data/', import.meta.url), { recursive: true });
   await writeFile(SNAPSHOT, JSON.stringify({ generatedAt: new Date(NOW).toISOString(), providersAt: providersFresh, tools, discovered, discussions, news: await newsImages(news, prev.news), models, local, benchmarks, aa, opencode, ecosystem, resets, x }, null, 1));
+  if (dailyOut) {
+    if (ledgerState.healthy || ledgerState.missing) await saveSeen(dailyOut.seen);
+    if (ledgerState.healthy) await saveDaily(dailyOut.daily);
+  }
+  if (!QUICK && trackedOut?.tracked) {
+    await saveTracked(trackedOut.tracked);
+  }
   console.log(report.sort().join('\n'));
 }
 

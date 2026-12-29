@@ -4,20 +4,21 @@
 import { readdir, readFile, writeFile, mkdir, rm } from 'node:fs/promises';
 import { marked } from 'marked';
 import sanitizeHtml from 'sanitize-html';
+import { TRACKING } from './sources.mjs';
 
 const DIR = new URL('../data/details/', import.meta.url);
 const DAY = 86400e3;
-const HTML_MAX = 40000, SKILLS_MAX = 48, TOOLS_MAX = 80;
+const HTML_MAX = 40000, SKILLS_MAX = 48, TOOLS_MAX = 80, CLI_CMD_MAX = 160;
 
 /** File key for an item: 'gh' (trending repo), 'sk' (single skill from claude-plugins.dev), 'sm' (Smithery server). */
 export const detailKey = (kind, id) => `${kind}~${id.toLowerCase().replace(/^@/, '').replace(/[^a-z0-9._-]+/g, '~')}`;
 
-export async function readDetails() {
+export async function readDetails(dir = DIR) {
   const out = {};
   let files = [];
-  try { files = await readdir(DIR); } catch { return out; }
+  try { files = await readdir(dir); } catch { return out; }
   await Promise.all(files.filter((f) => f.endsWith('.json')).map(async (f) => {
-    try { out[f.slice(0, -5)] = JSON.parse(await readFile(new URL(f, DIR), 'utf8')); } catch { /* a broken file is refetched */ }
+    try { out[f.slice(0, -5)] = JSON.parse(await readFile(new URL(f, dir), 'utf8')); } catch { /* a broken file is refetched */ }
   }));
   return out;
 }
@@ -81,8 +82,94 @@ const frontmatter = (md) => {
   return out;
 };
 
+// Untrusted README text: reject control chars, bidi overrides, zero-width chars, shell chaining, and placeholders.
+const CTRL_OR_BIDI = /[\x00-\x1f\x7f-\x9f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/;
+const SHELL_UNSAFE = /[;&`<>]|\$\(|\\\s*$/;
+const PLACEHOLDER_CMD = /\b(localhost|127\.0\.0\.1|0\.0\.0\.0|example\.(?:com|org|net)|your[-_]?(?:domain|org|user|pkg|package|tool|app|repo))\b/i;
+const SHELL_LANG = /^(|sh|bash|zsh|shell|console|terminal|powershell|ps1|cmd|bat|text|plain|txt)$/i;
+const PKG_TOKEN = /(?:@[a-z0-9._-]+\/)?[a-z0-9][a-z0-9._~/@:+-]*/i;
+const CLI_PATTERNS = [
+  { label: 'Homebrew', re: /^brew\s+install\s+(?:(?:--cask|--formula|--head)\s+)?[a-z0-9][a-z0-9@._/+:-]*(?:\s+[a-z0-9][a-z0-9@._/+:-]*)?$/i },
+  { label: 'npm', re: new RegExp(`^npm\\s+(?:i|install)\\s+(?:(?:-g|--global)\\s+${PKG_TOKEN.source}|${PKG_TOKEN.source}\\s+(?:-g|--global))$`, 'i') },
+  { label: 'pnpm', re: new RegExp(`^pnpm\\s+(?:add|i|install)\\s+(?:(?:-g|--global)\\s+${PKG_TOKEN.source}|${PKG_TOKEN.source}\\s+(?:-g|--global))$`, 'i') },
+  { label: 'Bun', re: new RegExp(`^bun\\s+(?:add|i|install)\\s+(?:(?:-g|--global)\\s+${PKG_TOKEN.source}|${PKG_TOKEN.source}\\s+(?:-g|--global))$`, 'i') },
+  { label: 'npx', re: new RegExp(`^npx\\s+(?:(?:-y|--yes)\\s+)?${PKG_TOKEN.source}(?:\\s+(?:--?[a-z0-9][a-z0-9._=-]*|[a-z0-9][a-z0-9._/@:-]*)){0,3}$`, 'i'), reject: /^npx\s+(?:(?:-y|--yes)\s+)?skills(?:@[\w.-]+)?\s+add\b/i },
+  { label: 'uv', re: /^uv\s+tool\s+install\s+(?:--from\s+\S+\s+)?(?:git\+https:\/\/[a-z0-9._~:/%+-]+|[a-z0-9][a-z0-9._[\]-]*(?:[=<>~!]=[0-9a-z._-]+)?)$/i },
+  { label: 'pipx', re: /^pipx\s+install\s+(?:git\+https:\/\/[a-z0-9._~:/%+-]+|[a-z0-9][a-z0-9._[\]-]*(?:[=<>~!]=[0-9a-z._-]+)?)$/i },
+  { label: 'pip', re: /^pip3?\s+install\s+(?:(?:-U|--upgrade)\s+)?[a-z0-9][a-z0-9._[\]-]*(?:[=<>~!]=[0-9a-z._-]+)?$/i, reject: /\s(?:-[re]|--requirement|--editable)\b|\.(?:txt|toml)\b/i },
+  { label: 'Cargo', re: /^cargo\s+install\s+(?:--locked\s+)?(?:--git\s+https:\/\/[a-z0-9._~:/%+-]+(?:\s+[a-z0-9][a-z0-9._-]*)?|[a-z0-9][a-z0-9._-]+)(?:\s+--locked)?$/i },
+  { label: 'Go', re: /^go\s+install\s+[a-z0-9.-]+\.[a-z]{2,}\/[a-z0-9._/@-]+$/i },
+  { label: 'Shell', re: /^curl\s+(?:-[a-zA-Z]+\s+)*https:\/\/[a-z0-9.-]+\.[a-z]{2,}(?:\/[a-z0-9._~/%+-]*)?\s*\|\s*(?:env\s+)?(?:ba|z)?sh(?:\s+-s(?:\s+--\s+[a-z0-9._=-]+)?)?$/ },
+  { label: 'Winget', re: /^winget\s+install\s+(?:(?:--id|-e|--exact)\s+)*[a-z0-9][a-z0-9._-]+(?:\s+(?:-e|--exact))?$/i },
+  { label: 'Scoop', re: /^scoop\s+install\s+[a-z0-9][a-z0-9._/-]*$/i },
+];
+
+/**
+ * Extracts up to 4 literal CLI install commands from a README.
+ * Treats input as untrusted: plain single-line strings, <=160 chars, no control/bidi characters,
+ * no shell chaining, and every returned command is verified to appear verbatim in the README.
+ */
+export function extractCliInstall(md) {
+  if (!md || typeof md !== 'string') return [];
+  // Normalize CRLF to LF only; bare CR stays intact so terminal-overwrite attacks are rejected by CTRL_OR_BIDI.
+  const text = md.replace(/\r\n/g, '\n');
+  const fencedCandidates = [];
+  const inlineCandidates = [];
+  const lines = text.split('\n');
+  let inFence = false;
+  let fenceChar = '';
+  let fenceAllowed = false;
+
+  for (const rawLine of lines) {
+    const fence = rawLine.match(/^\s*(`{3,}|~{3,})\s*([^\s`~]*)/);
+    if (fence) {
+      if (!inFence) {
+        inFence = true;
+        fenceChar = fence[1][0];
+        fenceAllowed = SHELL_LANG.test(fence[2] || '');
+      } else if (fence[1][0] === fenceChar) {
+        inFence = false;
+        fenceChar = '';
+        fenceAllowed = false;
+      }
+      continue;
+    }
+    if (inFence) {
+      if (fenceAllowed) fencedCandidates.push(rawLine);
+    } else {
+      for (const m of rawLine.matchAll(/`([^`\n]{4,200})`/g)) inlineCandidates.push(m[1]);
+    }
+  }
+
+  const out = [];
+  const seenLabels = new Set();
+  const seenCmds = new Set();
+  const consider = (raw) => {
+    if (out.length >= 4 || !raw || CTRL_OR_BIDI.test(raw)) return;
+    const stripped = raw.replace(/^ +| +$/g, '').replace(/^(?:\$|%|>) +/, '').replace(/^ +| +$/g, '');
+    if (!stripped || stripped.length > CLI_CMD_MAX) return;
+    if (SHELL_UNSAFE.test(stripped) || PLACEHOLDER_CMD.test(stripped)) return;
+    if (!text.includes(stripped)) return; // must appear literally in the README
+    for (const pat of CLI_PATTERNS) {
+      if (seenLabels.has(pat.label)) continue;
+      if (pat.label !== 'Shell' && stripped.includes('|')) continue;
+      if (!pat.re.test(stripped)) continue;
+      if (pat.reject?.test(stripped)) continue;
+      if (seenCmds.has(stripped)) return;
+      seenLabels.add(pat.label);
+      seenCmds.add(stripped);
+      out.push({ label: pat.label, command: stripped });
+      return;
+    }
+  };
+
+  for (const line of fencedCandidates) { consider(line); if (out.length >= 4) break; }
+  if (out.length < 4) for (const span of inlineCandidates) { consider(span); if (out.length >= 4) break; }
+  return out;
+}
+
 // Install hints read from the README: the JSON config block most MCP READMEs show, npx/uvx/docker lines,
-// a hosted endpoint, and the ready-made agent commands (claude mcp add, skills add, /plugin ...).
+// a hosted endpoint, CLI install commands, and the ready-made agent commands (claude mcp add, skills add, /plugin ...).
 export function installHints(md) {
   const text = md.replace(/\r/g, '');
   const out = {};
@@ -105,6 +192,7 @@ export function installHints(md) {
   out.gemini = line(/^\s*gemini (?:extensions install|mcp add)\b[^\n`]{0,240}/m);
   out.skillsAdd = line(/^\s*npx (?:-y )?skills(?:@[\w.-]+)? add\b[^\n`]{0,200}/m);
   out.plugin = [...new Set([...text.matchAll(/^\s*(\/plugin (?:marketplace add|install)\s[^\n`]{1,160})/gm)].map((m) => m[1].trim()))].slice(0, 4);
+  out.cli = extractCliInstall(md);
   for (const k of Object.keys(out)) if (out[k] == null || (Array.isArray(out[k]) && !out[k].length)) delete out[k];
   return out;
 }
@@ -194,23 +282,71 @@ async function smitheryDetails(s, { get }) {
 }
 
 /**
- * Refreshes the detail files for everything on the Skills and MCP pages. Repos are refetched when they've been
- * pushed to since (at most daily, and up to `budget` per run — the rest catch up next run); single skills and
- * Smithery servers every few days. Files for items no longer listed are removed.
+ * Refreshes detail files for skills, MCP servers, and tracked GitHub items within a shared API budget.
+ * - Existing skills/MCP items get a reserved share (`ecoReserve`) so tracked backfills never starve them,
+ *   and unused slots spill over in either direction up to `budget` (default 120 repos ≈ 480 REST calls/run).
+ * - Tracked items are prioritized never-fetched first, then newest and most-starred first.
+ * - Cleanup treats both ecosystem items and all tracked GitHub items as in use.
  */
-export async function fetchDetails({ eco, get, ghHeaders, report, budget = 120 }) {
-  await mkdir(DIR, { recursive: true });
-  const prev = await readDetails();
-  const now = Date.now();
-  const jobs = [];
-  const repos = [...(eco.skills || []), ...(eco.mcp || [])].sort((a, b) => b.score - a.score);
+export async function fetchDetails({
+  eco = {},
+  tracked = [],
+  get,
+  ghHeaders,
+  report = [],
+  budget = TRACKING.detailBudget,
+  ecoReserve = TRACKING.ecoDetailReserve,
+  dir = DIR,
+  now = Date.now(),
+}) {
+  await mkdir(dir, { recursive: true });
+  const prev = await readDetails(dir);
   const wanted = new Set();
-  for (const r of repos) {
-    const key = detailKey('gh', r.id); wanted.add(key);
+  const seenGh = new Set();
+
+  const ecoJobs = [];
+  const ecoRepos = [...(eco.skills || []), ...(eco.mcp || [])].sort((a, b) => (b.score || 0) - (a.score || 0));
+  for (const r of ecoRepos) {
+    if (!r?.id || !r?.repo) continue;
+    const key = detailKey('gh', r.id);
+    wanted.add(key);
+    if (seenGh.has(key)) continue;
+    seenGh.add(key);
     const old = prev[key];
-    if (!old || (old.pushedAt !== r.pushedAt && now - Date.parse(old.fetchedAt) > DAY)) jobs.push({ key, stale: !!old, run: () => repoDetails(r, { get, ghHeaders }) });
+    if (!old || (old.pushedAt !== r.pushedAt && now - Date.parse(old.fetchedAt) > DAY)) {
+      ecoJobs.push({ key, stale: !!old, run: () => repoDetails(r, { get, ghHeaders }) });
+    }
   }
-  const ghJobs = jobs.sort((a, b) => a.stale - b.stale).slice(0, budget); // never-fetched repos first
+  ecoJobs.sort((a, b) => a.stale - b.stale);
+
+  // Tracked GitHub items: newest and most-starred first, never-fetched before stale.
+  const trackedPriority = (r) => {
+    const seenMs = Date.parse(r.firstSeen || '');
+    const seenAgeDays = Number.isFinite(seenMs) ? Math.max(0, (now - seenMs) / DAY) : 365;
+    return ((r.count || 0) + 50) / (1 + seenAgeDays / 7);
+  };
+  const trackedJobs = [];
+  for (const r of tracked || []) {
+    if (!r?.repo || !r?.id || !r.id.includes('/')) continue;
+    const key = detailKey('gh', r.id);
+    wanted.add(key);
+    if (seenGh.has(key) || r.status === 'gone') continue;
+    seenGh.add(key);
+    const old = prev[key];
+    if (!old || (r.pushedAt && old.pushedAt !== r.pushedAt && now - Date.parse(old.fetchedAt) > DAY)) {
+      trackedJobs.push({ key, stale: !!old, priority: trackedPriority(r), run: () => repoDetails(r, { get, ghHeaders }) });
+    }
+  }
+  trackedJobs.sort((a, b) => a.stale - b.stale || b.priority - a.priority || a.key.localeCompare(b.key));
+
+  // Fair budget allocation with spillover: reserve `ecoReserve` for existing skills/MCP, give the rest
+  // to tracked items, and let any unused tracked capacity spill back to remaining eco repos.
+  const reserve = Math.min(budget, Math.max(0, ecoReserve));
+  const ecoFirst = Math.min(ecoJobs.length, reserve);
+  const trackedTake = Math.min(trackedJobs.length, Math.max(0, budget - ecoFirst));
+  const ecoExtra = Math.min(ecoJobs.length - ecoFirst, Math.max(0, budget - ecoFirst - trackedTake));
+  const ghJobs = [...ecoJobs.slice(0, ecoFirst + ecoExtra), ...trackedJobs.slice(0, trackedTake)];
+
   const other = [];
   for (const s of eco.skillsTop || []) {
     const key = detailKey('sk', s.id); wanted.add(key);
@@ -224,10 +360,13 @@ export async function fetchDetails({ eco, get, ghHeaders, report, budget = 120 }
   await pool([...ghJobs, ...other], 6, async (j) => {
     try {
       const d = await j.run();
-      if (d) { await writeFile(new URL(`${j.key}.json`, DIR), `${JSON.stringify(d)}\n`); ok++; }
+      if (d) { await writeFile(new URL(`${j.key}.json`, dir), `${JSON.stringify(d)}\n`); ok++; }
     } catch { failed++; }
   });
   const gone = Object.keys(prev).filter((k) => !wanted.has(k));
-  await Promise.all(gone.map((k) => rm(new URL(`${k}.json`, DIR), { force: true })));
-  report.push(`✓ Skill & MCP details    ${ok} refreshed${failed ? `, ${failed} failed` : ''}, ${Math.max(0, jobs.length - ghJobs.length)} repos queued, ${gone.length} removed`);
+  await Promise.all(gone.map((k) => rm(new URL(`${k}.json`, dir), { force: true })));
+  const queuedEco = Math.max(0, ecoJobs.length - (ecoFirst + ecoExtra));
+  const queuedTracked = Math.max(0, trackedJobs.length - trackedTake);
+  report.push(`✓ Skill & MCP details    ${ok} refreshed${failed ? `, ${failed} failed` : ''}, ${queuedEco + queuedTracked} repos queued (${queuedTracked} tracked), ${gone.length} removed`);
+  return { ok, failed, queuedEco, queuedTracked, removed: gone.length, fetchedKeys: ghJobs.map((j) => j.key) };
 }

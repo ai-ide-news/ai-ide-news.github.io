@@ -452,6 +452,75 @@ export const ECOSYSTEM = {
   names: { 'anthropics/skills': 'Anthropic Skills', 'adobe/skills': 'Adobe Skills', 'ahujasid/mcp-for-blender': 'Blender MCP','modelcontextprotocol/servers': 'MCP Reference Servers', 'prefecthq/fastmcp': 'FastMCP', 'upstash/context7': 'Context7' },
 };
 
+// Daily discovery feed (scripts/daily.mjs + scripts/discover.mjs): newly found Agent Skills,
+// MCP servers, AI CLIs and AI developer apps published each day in data/daily.json with a permanent ledger in data/seen.json.
+export const DAILY = {
+  retentionDays: 60,
+  maxPerTypePerDay: 24,
+  cli: {
+    minStars: 100,         // established repos (>30 days old)
+    youngDays: 30,
+    youngMinStars: 25,     // rising repos (8–30 days old)
+    freshDays: 7,
+    freshMinStars: 15,     // brand-new repos (<=7 days old)
+    maxIdleDays: 60,
+    queries: [
+      { q: 'cli ai in:description', window: 'young' },
+      { q: 'terminal agent in:description', window: 'young' },
+      { q: 'agent cli in:name,description', window: 'fresh' },
+      { q: '"ai cli" in:description', window: 'established' },
+      { q: '"terminal" "coding agent" in:description', window: 'established' },
+    ],
+    allow: [],
+    deny: [],
+    names: {},
+  },
+  app: {
+    minStars: 150,
+    youngDays: 30,
+    youngMinStars: 30,
+    freshDays: 7,
+    freshMinStars: 15,
+    maxIdleDays: 60,
+    queries: [
+      { q: 'desktop ai in:description', window: 'young' },
+      { q: 'macos ai in:description', window: 'young' },
+      { q: 'mobile ai in:description', window: 'young' },
+      { q: '"web app" ai in:description', window: 'young' },
+      { q: 'desktop ai in:description', window: 'fresh' },
+      { q: '"desktop app" ai in:description', window: 'established' },
+      { q: '"coding agent" desktop in:description', window: 'established' },
+    ],
+    allow: [],
+    deny: [],
+    names: {},
+  },
+  registry: {
+    minDescLen: 25,
+    minDescWords: 4,
+    maxPerOwnerPerDay: 1,
+  },
+  smithery: {
+    minUses: 10,
+    minDescLen: 25,
+  },
+  claudePlugins: {
+    minInstalls: 10,
+    minDescLen: 20,
+  },
+};
+
+// Permanent tracking of discovered skills, MCP servers, CLIs and apps (scripts/track.mjs).
+export const TRACKING = {
+  batchSize: 60,         // GitHub GraphQL aliases per query
+  concurrency: 2,        // modest concurrency keeps runs fast while avoiding secondary rate limits
+  dailyStarDays: 90,     // keep daily star points for ~90 days; thin older points to weekly
+  goneAfter: 3,          // consecutive confirmed NOT_FOUND answers before marking a repo "gone"
+  goneRecheckDays: 7,    // how often to re-check "gone" repos in case they return
+  detailBudget: 120,     // max GitHub repos refreshed per full run in eco-details.mjs (~480 REST calls)
+  ecoDetailReserve: 60,  // minimum slots reserved for existing skills/MCP repos so they aren't starved
+};
+
 // Title patterns that tie a Hacker News story to a tool (kept strict to avoid false matches).
 export const HN_MATCH = {
   'claude-code': /claude code/i,
@@ -514,3 +583,28 @@ export const HN_QUERIES = [
   'Factory Droid', 'Command Code', 'Codebuff', 'Qoder', 'Devin', 'Jules', 'Lovable', 'Replit', 'v0',
   'Auggie', 'Claude Squad', 'Vibe Kanban', 'Letta Code', 'gptme', 'mini-swe-agent', 'T3 Code', 'Emdash', 'cmux', 'OpenWork', 'Codz',
 ];
+
+// Repos kept off every list: copies of known tools and repos with bought-looking stars, reviewed 29 December 2026.
+// scripts/daily.mjs also blocks new ones by pattern; this list holds even if their numbers change. Remove a line to allow one.
+export const BLOCKED_REPOS = new Set([
+  'alekseevgrigory/mcp-inspector',
+  'banerjee-xin623/playwright-mcp',
+  'binkljinokef/claude-code-skills',
+  'crngo/mcp-cli',
+  'equalang/equalang-skill',
+  'groovesheet/groovesheet-plugins',
+  'hawerjamon/claude-prompts',
+  'ilhamyildiz62/make-mcp',
+  'khang99kl/claude-skills-zh',
+  'l3iborisov07/goose-ai',
+  'logic4ppred/smithery-ai',
+  'margaretthompson1990/claude-code-skills',
+  'nugroho-jose/mcp-hub',
+  'qianyushen/fonter-skill',
+  'ryze-ai-adgent/google-ads-skills',
+  'ryze-ai-adgent/meta-ads-skills',
+  'ryze-ai-adgent/reddit-ads-mcp',
+  'ryze-ai-adgent/seo-skills',
+  'ryze-ai-adgent/shopify-mcp',
+  'vunokfertoas/artex',
+]);

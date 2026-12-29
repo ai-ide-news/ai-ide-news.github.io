@@ -419,7 +419,7 @@
   // /tools/#trending opens the directory pre-filtered
   if (location.hash === '#trending' && !$('#trending') && $('.tabs button[data-cat="trending"]')) setCat('trending');
   $$('.chips').forEach((chips) => chips.addEventListener('click', (e) => {
-    const b = e.target.closest('.chip'); if (!b) return;
+    const b = e.target.closest('.chip'); if (!b || !(b.dataset.free || b.dataset.kind)) return; // showdown chips have their own handler
     if (b.dataset.free) state.free = b.dataset.free; else state.kind = b.dataset.kind;
     state.page = PAGE;
     const was = $('.chip.on', chips);
@@ -508,7 +508,7 @@
     eq.value = url.searchParams.get('q') || '';
     sort.value = url.searchParams.get('sort') || 'trend';
     if (sort.selectedIndex < 0) sort.value = 'trend';
-    const key = { trend: (c) => -c.dataset.trend, stars: (c) => +c.dataset.stars, new: (c) => +c.dataset.new, upd: (c) => +c.dataset.upd };
+    const key = { trend: (c) => -c.dataset.trend, stars: (c) => +c.dataset.stars, new: (c) => +c.dataset.new, found: (c) => +c.dataset.found, upd: (c) => +c.dataset.upd };
     const run = () => {
       const words = eq.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
       const by = key[sort.value];
@@ -546,6 +546,21 @@
     eq.addEventListener('input', () => { clearTimeout(t); t = setTimeout(run, 120); });
     [sort, field, lang].forEach((x) => x?.addEventListener('change', () => reflow('.ecard', run)));
     run();
+  }
+  // New today: show one type; days with nothing of that type fold away. The choice lives in ?type=.
+  const found = $('.found');
+  if (found) {
+    const show = (type) => {
+      $$('.frow', found).forEach((r) => { r.hidden = type !== 'all' && r.dataset.type !== type; });
+      $$('.fday', found).forEach((d) => { d.hidden = !$('.frow:not([hidden])', d); });
+      $$('.chip', found).forEach((c) => { const on = c.dataset.ftype === type; c.classList.toggle('on', on); c.setAttribute('aria-pressed', String(on)); });
+      const u = new URL(location.href);
+      type === 'all' ? u.searchParams.delete('type') : u.searchParams.set('type', type);
+      history.replaceState(null, '', u);
+    };
+    found.addEventListener('click', (e) => { const b = e.target.closest('.chip[data-ftype]'); if (b) show(b.dataset.ftype); });
+    const start = new URL(location.href).searchParams.get('type');
+    if (start && $(`.chip[data-ftype="${CSS.escape(start)}"]`, found)) show(start);
   }
   if ($('#cmp-data')) comparePlans();
   if ($('.mtable')) compareModels();
@@ -720,18 +735,21 @@
     benchSel?.addEventListener('change', () => { bench = benchSel.value; renderBench(); sync(); });
     scoredOnly?.addEventListener('change', filterScored);
 
-    // ── Showdown: benchmarks as rows, picked models as columns ──
+    // ── Showdown: a verdict, a card per model, then the scores as ranked bars, one on one, or a full table ──
     const sd = $('#showdown');
-    const table = sd && $('.sd', sd), foot = sd && $('.sd-foot', sd), addInput = $('#sd-q'), diffBox = $('#sd-diff'), barsBox = $('#sd-bars');
+    const body = sd && $('#bs-body'), foot = sd && $('.sd-foot', sd), addInput = $('#sd-q'), opts = $('#sd-opts');
     const tray = $('.ctray');
-    const start = (sd?.dataset.start || '').split(',').filter((id) => data.models[id]);
-    const fromUrl = (params.get('vs') || '').split(',').filter((id) => data.models[id]);
-    const picks = (fromUrl.length ? fromUrl : start).slice(0, MAX);
-    let focus = picks.includes(params.get('hl')) ? params.get('hl') : picks[0];
+    const M = data.models;
+    const VIEWS = ['bars', 'duel', 'table'];
+    const start = (sd?.dataset.start || '').split(',').filter((id) => M[id]);
+    const fromUrl = (params.get('vs') || '').split(',').filter((id) => M[id]);
+    const picks = [...new Set(fromUrl.length ? fromUrl : start)].slice(0, MAX);
+    let focus = picks.includes(params.get('hl')) ? params.get('hl') : null; // null: the leader is highlighted
+    let rival = picks.includes(params.get('with')) ? params.get('with') : null;
     let rankBy = B[params.get('rank')] ? params.get('rank') : null;
+    let view = VIEWS.includes(params.get('view')) ? params.get('view') : 'bars';
     let notice = '';
-    const byName = Object.fromEntries(Object.entries(data.models).map(([id, m]) => [m.name.toLowerCase(), id]));
-    // Which benchmark rows to show: a ready-made set, or the reader's own choice (setId 'custom').
+    // Which benchmarks to show: a ready-made set, or the reader's own choice (setId 'custom').
     const SETS = Object.fromEntries(data.sets.map((s) => [s.id, s]));
     const customIds = (params.get('b') || '').split(',').filter((id) => B[id]);
     let setId = customIds.length ? 'custom' : SETS[params.get('set')] ? params.get('set') : data.sets[0].id;
@@ -740,106 +758,211 @@
 
     function sync() {
       const p = new URLSearchParams(location.search);
-      picks.join() !== start.join() ? p.set('vs', picks.join(',')) : p.delete('vs');
-      focus && focus !== picks[0] ? p.set('hl', focus) : p.delete('hl');
-      rankBy ? p.set('rank', rankBy) : p.delete('rank');
-      setId !== data.sets[0].id && setId !== 'custom' ? p.set('set', setId) : p.delete('set');
-      setId === 'custom' ? p.set('b', shown.join(',')) : p.delete('b');
-      bench !== defaultBench ? p.set('bench', bench) : p.delete('bench');
+      const put = (k, on, v) => (on ? p.set(k, v) : p.delete(k));
+      put('vs', picks.join() !== start.join(), picks.join(','));
+      put('hl', focus, focus);
+      put('view', view !== 'bars', view);
+      put('with', view === 'duel' && rival, rival);
+      put('rank', rankBy, rankBy);
+      put('set', setId !== data.sets[0].id && setId !== 'custom', setId);
+      put('b', setId === 'custom', shown.join(','));
+      put('bench', bench !== defaultBench, bench);
       const qs = p.toString();
       history.replaceState(null, '', location.pathname + (qs ? `?${qs}` : '') + location.hash);
     }
 
-    // Ranking by a benchmark reorders the columns, best first; unscored models go last.
-    function rank() {
-      if (!rankBy) return;
-      const v = (id) => data.models[id].bench[rankBy] ?? -Infinity;
-      picks.sort((a, b) => v(b) - v(a));
+    // One score with its origin. `claimed` numbers come from the model's own maker: shown, labelled, never ranked.
+    const src = (c, b) => c.meta?.[b.id] || {};
+    const val = (c, b) => c.bench[b.id] ?? c.claimed?.[b.id];
+    const isClaim = (c, b) => c.bench[b.id] == null && c.claimed?.[b.id] != null;
+    const sourceOf = (c, b) => data.sources[src(c, b).s || 'epoch'] || data.sources.epoch;
+    const day = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+    const origin = (c, b) => `${isClaim(c, b) ? `Reported by ${c.lab}` : sourceOf(c, b).name}${src(c, b).d ? `, ${day(src(c, b).d)}` : ''}`;
+    const originUrl = (c, b) => src(c, b).u || sourceOf(c, b).url;
+    const claimTag = '<span class="bs-claim">maker’s number</span>';
+    const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+    // An unscored model's nearest earlier version that does have a score.
+    const earlier = (c, b) => { const id = (c.prev || []).find((x) => M[x]?.bench[b.id] != null); return id && { name: M[id].name, v: M[id].bench[b.id] }; };
+
+    // Every time two picked models both have an independent score on a benchmark, the higher one takes the point.
+    function standings(cols, benches) {
+      const rec = Object.fromEntries(cols.map((c) => [c.id, { w: 0, l: 0, t: 0, scored: benches.filter((b) => c.bench[b.id] != null).length }]));
+      for (const b of benches) {
+        cols.forEach((x, i) => cols.slice(i + 1).forEach((y) => {
+          const a = x.bench[b.id], z = y.bench[b.id];
+          if (a == null || z == null) return;
+          if (Math.abs(a - z) < 1e-9) { rec[x.id].t++; rec[y.id].t++; } else { rec[a > z ? x.id : y.id].w++; rec[a > z ? y.id : x.id].l++; }
+        }));
+      }
+      // Fewer than three benchmarks says too little to place a model (or fewer still, if that is all there is to compare).
+      const need = Math.min(3, benches.length);
+      for (const r of Object.values(rec)) {
+        r.n = r.w + r.l + r.t;
+        r.rate = r.n && r.scored >= need ? (r.w + r.t / 2) / r.n : null;
+      }
+      return rec;
     }
 
     function renderShowdown() {
       if (!sd) return;
-      rank();
-      const cols = picks.map((id) => ({ id, ...data.models[id] }));
-      // Rows keep the set's order; ones no picked model has a score on still show, as dashes.
-      const benches = shown.map((id) => B[id]);
       if (rankBy && !shown.includes(rankBy)) rankBy = null;
-      const f = data.models[focus];
-      const best = {}, top = {}, wins = Object.fromEntries(picks.map((id) => [id, 0]));
-      for (const b of benches) {
-        const vals = cols.map((c) => c.bench[b.id]).filter((v) => v != null);
-        if (!vals.length) continue;
-        top[b.id] = Math.max(...vals);
-        if (vals.length > 1) { best[b.id] = top[b.id]; cols.forEach((c) => { if (c.bench[b.id] === top[b.id]) wins[c.id]++; }); }
-      }
-      const contested = Object.keys(best).length;
-      // Rows none of the picked models has a score on fold into one compact "Not scored yet" row.
-      const unscored = benches.filter((b) => top[b.id] == null && rankBy !== b.id);
-      const cheapest = Math.min(...cols.map((c) => c.input + c.output));
-      const hl = (c) => (c.id === focus ? ' hl' : '');
-      const gap = (b, v) => {
-        const fv = f?.bench[b.id];
-        if (!diffBox.checked || fv == null) return '';
-        const d = v - fv;
-        if (Math.abs(d) < 1e-9) return '<small class="sd-d">=</small>';
-        const txt = b.unit === 'pct' ? `${(Math.abs(d) * 100).toFixed(1)}` : fmt(b, Math.abs(d)).replace('/10', '');
-        return `<small class="sd-d ${d > 0 ? 'up' : 'down'}">${d > 0 ? '+' : '−'}${txt}</small>`;
-      };
-      const cell = (b, c) => {
-        const v = c.bench[b.id];
-        if (v == null) return `<td class="sd-na${hl(c)}" title="${esc(c.name)} hasn't been scored on ${esc(b.name)} yet">–</td>`;
-        const isBest = v === best[b.id];
-        return `<td class="${isBest ? 'best' : ''}${hl(c)}"><span class="sd-v">${fmt(b, v)}</span>${c.id === focus ? '' : gap(b, v)}${barsBox.checked ? `<i style="--w:${bar(b, v, top[b.id])}%"></i>` : ''}</td>`;
-      };
-      const spec = (label, fn) => `<tr class="sd-spec"><th scope="row"><span class="sd-label">${label}</span></th>${cols.map((c) => `<td class="${hl(c).trim()}">${fn(c)}</td>`).join('')}</tr>`;
-      table.style.setProperty('--n', cols.length);
-      table.innerHTML = !cols.length ? '<tbody><tr><td class="sd-empty">Add a model above, or tick models in the table below.</td></tr></tbody>' : `
-        <thead><tr><th scope="col" class="sd-corner">Benchmarks</th>${cols.map((c) => `<th scope="col" class="sd-m${hl(c)}" style="--c:${c.color || 'var(--ink-3)'}">
-          <button type="button" class="sd-focus" data-id="${esc(c.id)}" aria-pressed="${c.id === focus}" title="Highlight ${esc(c.name)}">${c.icon}<strong>${esc(c.name)}</strong><small>${esc(c.lab)}</small></button>
-          <button type="button" class="sd-x" data-id="${esc(c.id)}" aria-label="Remove ${esc(c.name)}" title="Remove">×</button></th>`).join('')}</tr></thead>
-        <tbody>
-          ${benches.filter((b) => top[b.id] != null || rankBy === b.id).map((b) => `<tr class="${rankBy === b.id ? 'ranked' : ''}"><th scope="row"><button type="button" class="sd-rank" data-b="${b.id}" aria-pressed="${rankBy === b.id}" title="${rankBy === b.id ? 'Stop ranking' : 'Rank models by this benchmark'}"><span class="sd-label">${esc(b.name)}</span><small>${esc(b.desc)}</small></button></th>${cols.map((c) => cell(b, c)).join('')}</tr>`).join('')}
-          ${benches.length ? '' : `<tr><th scope="row"><span class="sd-label">Benchmarks</span></th>${cols.map((c) => `<td class="sd-na${hl(c)}">Choose benchmarks above</td>`).join('')}</tr>`}
-          ${unscored.length ? `<tr class="sd-unscored"><th scope="row"><span class="sd-label">Not scored yet</span><small>${unscored.map((b) => `<span class="sd-nochip" title="${esc(b.desc)}">${esc(b.name)}</span>`).join('')}</small></th>${cols.map((c) => `<td class="sd-na${hl(c)}">–</td>`).join('')}</tr>` : ''}
-          ${contested ? spec('Top scores', (c) => `<b class="sd-wins">${wins[c.id]}</b><small> of ${contested}</small>`) : ''}
-          ${spec('Price / 1M tokens', (c) => `<span class="sd-v">${price(c.input)}</span><small> in · ${price(c.output)} out</small>${c.input + c.output === cheapest && cols.length > 1 ? '<span class="pbadge free">Cheapest</span>' : ''}`)}
-          ${spec('Context', (c) => `<span class="sd-v">${esc(c.context)}</span>${c.maxOutput ? `<small> · ${esc(c.maxOutput)} out</small>` : ''}`)}
-          ${spec('Released', (c) => `<span class="sd-v">${esc(c.released)}</span>`)}
-        </tbody>`;
-      const empty = benches.filter((b) => top[b.id] == null).length;
-      foot.textContent = notice || `${cols.length} of ${MAX} models · ${benches.length} benchmarks${empty ? ` (${empty} with no scores for these models)` : ''} · best result per model from Epoch AI · “–” = not scored yet${diffBox.checked && f ? ` · gaps vs ${f.name}, in percentage points for % scores` : ''}`;
+      const benches = shown.map((id) => B[id]);
+      let cols = picks.map((id) => ({ id, ...M[id] }));
+      const rec = standings(cols, benches);
+      cols.sort((a, b) => (rec[b.id].rate ?? -1) - (rec[a.id].rate ?? -1) || rec[b.id].scored - rec[a.id].scored);
+      const lead = cols[0];
+      const hl = focus || lead?.id;
+      renderVerdict(cols, benches, rec);
+      renderCards(cols, benches, rec, hl);
+      body.innerHTML = !cols.length ? '<p class="bs-empty">Add a model above, or tick models in the table below.</p>'
+        : !benches.length && view !== 'duel' ? '<p class="bs-empty">Choose at least one benchmark above.</p>'
+          : view === 'duel' ? duelView(cols, hl) : view === 'table' ? tableView(cols, benches, hl) : barsView(cols, benches, hl);
+      const claims = cols.some((c) => c.claimed && (view === 'duel' ? Object.keys(c.claimed) : shown).some((id) => c.claimed[id] != null && c.bench[id] == null));
+      foot.textContent = notice || `Best published result per model, across reasoning settings.${view === 'bars' ? ' A full bar equals the best score of any model we track; arena ratings are drawn from 1000.' : ''}${claims ? ' “Maker’s number” means the company tested its own model: shown for reference, never counted in the verdict.' : ''}`;
       notice = '';
-      renderSuggest(empty);
       renderSetUi(); renderPicks(); sync();
     }
 
-    // When the picked models are thin on this set, offer the models with the most scores in it.
-    function renderSuggest(empty) {
-      const box = $('.sd-suggest', sd);
-      const count = (id) => shown.filter((b) => data.models[id].bench[b] != null).length;
-      const scoredHere = picks.reduce((n, id) => n + count(id), 0);
-      const thin = shown.length && (empty > 0 || scoredHere < shown.length);
-      const ideas = thin ? Object.keys(data.models).filter((id) => !picks.includes(id) && count(id) > 0)
-        .sort((a, b) => count(b) - count(a)).slice(0, 5) : [];
-      box.hidden = !ideas.length;
-      box.innerHTML = ideas.length ? `<span class="muted small">Most scored for ${esc(setId === 'custom' ? 'your benchmarks' : SETS[setId].name)}:</span>${ideas.map((id) => `<button type="button" class="sd-idea" data-add="${esc(id)}"${picks.length >= MAX ? ' disabled title="Remove a model first"' : ''}>${data.models[id].icon}<span>${esc(data.models[id].name)}</span><i>${count(id)}/${shown.length}</i></button>`).join('')}` : '';
+    function renderVerdict(cols, benches, rec) {
+      const box = $('.bs-verdict', sd);
+      const placed = cols.filter((c) => rec[c.id].rate != null);
+      const setName = setId === 'custom' ? 'your benchmarks' : SETS[setId].name;
+      const [a, b] = placed;
+      if (placed.length < 2) {
+        box.innerHTML = cols.length < 2 ? '<p class="bs-say">Add a second model to get a verdict.</p>'
+          : `<p class="bs-say">Too early to call on ${esc(setName)}.</p><p class="bs-why">Not enough of these models have been tested on the same benchmarks yet.</p><button type="button" class="btn" data-lineup="full">Compare the most tested models</button>`;
+        return;
+      }
+      const pct = (c) => Math.round(rec[c.id].rate * 100);
+      const close = rec[a.id].rate - rec[b.id].rate < 0.05;
+      const thin = cols.filter((c) => rec[c.id].scored < benches.length / 2);
+      box.innerHTML = `<p class="bs-say">${close ? `${a.icon}<strong>${esc(a.name)}</strong> and ${b.icon}<strong>${esc(b.name)}</strong> are too close to call` : `${a.icon}<strong>${esc(a.name)}</strong> comes out ahead`} <span>on ${esc(setName)}</span></p>
+        <p class="bs-why">${close ? `They win ${pct(a)}% and ${pct(b)}% of their matchups.` : `It wins ${pct(a)}% of its matchups against the others; ${esc(b.name)} is next with ${pct(b)}%.`} One matchup is two models scored on the same benchmark.${thin.length ? ` ${new Intl.ListFormat('en').format(thin.map((c) => esc(c.name)))} ${thin.length === 1 ? 'has' : 'have'} been tested on fewer than half of these, so ${thin.length === 1 ? 'its place' : 'their places'} could still change.` : ''}</p>`;
     }
+
+    function renderCards(cols, benches, rec, hl) {
+      const cost = (c) => (3 * c.input + c.output) / 4;
+      const paid = cols.filter((c) => c.speed != null);
+      const cheapest = cols.length > 1 ? Math.min(...cols.map(cost)) : null, fastest = paid.length > 1 ? Math.max(...paid.map((c) => c.speed)) : null;
+      const placed = cols.filter((c) => rec[c.id].rate != null).map((c) => rec[c.id].rate);
+      $('.bs-cards', sd).innerHTML = cols.map((c) => {
+        const r = rec[c.id], place = r.rate == null ? null : 1 + placed.filter((x) => x > r.rate + 1e-9).length;
+        const tags = [cost(c) === cheapest && 'Cheapest', c.speed != null && c.speed === fastest && 'Fastest'].filter(Boolean);
+        return `<li class="bs-card${c.id === hl ? ' hl' : ''}">
+          <button type="button" class="bs-focus" data-id="${esc(c.id)}" aria-pressed="${c.id === hl}" title="Highlight ${esc(c.name)}">
+            <span class="bs-place">${place ? `#${place}` : '–'}${tags.map((t) => `<span class="pbadge free">${t}</span>`).join('')}</span>${c.icon}<span class="bs-name"><strong>${esc(c.name)}</strong><small>${esc(c.lab)}</small></span>
+          </button>
+          <button type="button" class="sd-x" data-id="${esc(c.id)}" aria-label="Remove ${esc(c.name)}" title="Remove">×</button>
+          <p class="bs-rate">${r.rate == null ? '<b class="none">Too few scores</b>' : `<b>${Math.round(r.rate * 100)}%</b> of matchups won`}</p>
+          <i class="bs-meter" style="--w:${r.rate == null ? 0 : Math.round(r.rate * 100)}%"></i>
+          <dl>
+            <div><dt>Tested on</dt><dd>${r.scored} of ${benches.length}</dd></div>
+            ${c.eci ? `<div title="Epoch Capabilities Index: one score from many benchmarks.${c.eci.lo != null ? ` Likely between ${Math.round(c.eci.lo)} and ${Math.round(c.eci.hi)}.` : ''}"><dt>Overall index</dt><dd>${Math.round(c.eci.v)}${c.eci.lo != null ? `<small> ±${Math.max(1, Math.round((c.eci.hi - c.eci.lo) / 2))}</small>` : ''}</dd></div>` : ''}
+            <div title="USD per million input / output tokens"><dt>Price in / out</dt><dd>${price(c.input)} / ${price(c.output)}</dd></div>
+            ${c.speed != null ? `<div><dt>Speed</dt><dd>${Math.round(c.speed)} tok/s</dd></div>` : ''}
+            <div><dt>Context</dt><dd>${esc(c.context)}</dd></div>
+            <div><dt>Weights</dt><dd>${c.open ? 'Open' : 'Closed'}</dd></div>
+            <div><dt>Released</dt><dd>${esc(c.released)}</dd></div>
+          </dl>
+          <p class="bs-tags"><a href="${esc(c.page)}">Details</a></p>
+        </li>`;
+      }).join('');
+    }
+
+    // "No score yet" in one line, with the earlier version's score where there is one.
+    const missing = (list, b) => (list.length ? `<p class="bs-miss"><span>Not scored yet:</span> ${list.map((c) => { const e = earlier(c, b); return `${esc(c.name)}${e ? ` <small>(${esc(e.name)} got ${fmt(b, e.v)})</small>` : ''}`; }).join(', ')}</p>` : '');
+    const srcLinks = (list, b) => [...new Map(list.map((c) => [isClaim(c, b) ? originUrl(c, b) : sourceOf(c, b).name, c])).values()]
+      .map((c) => `<a href="${esc(originUrl(c, b))}" target="_blank" rel="noopener">${esc(isClaim(c, b) ? `${c.lab}’s announcement` : sourceOf(c, b).name)}</a>`).join(', ');
+
+    function barsView(cols, benches, hl) {
+      const measured = (b) => cols.filter((c) => c.bench[b.id] != null).length, any = (b) => cols.filter((c) => val(c, b) != null).length;
+      const need = cols.length > 1 ? 2 : 1;
+      const ready = benches.filter((b) => any(b) >= need), waiting = benches.filter((b) => any(b) < need);
+      return `${ready.length ? `<div class="bs-grid">${ready.map((b) => {
+        const has = cols.filter((c) => val(c, b) != null).sort((x, y) => val(y, b) - val(x, b));
+        const top = Math.max(...cols.map((c) => c.bench[b.id] ?? -Infinity));
+        return `<article class="bs-bench"><header><h3>${esc(b.name)}</h3><p>${esc(b.desc)}</p></header>
+          <ol>${has.map((c) => {
+            const v = val(c, b), claim = isClaim(c, b), win = !claim && v === top && measured(b) > 1;
+            return `<li class="${c.id === hl ? 'hl' : ''}${win ? ' win' : ''}${claim ? ' claim' : ''}" title="${esc(`${c.name}: ${fmt(b, v)} (${origin(c, b)})`)}">${c.icon}<span class="bs-n">${esc(c.name)}${claim ? claimTag : ''}</span><b>${fmt(b, v)}</b><i style="--w:${Math.min(100, Math.max(1, bar(b, v, b.max || v)))}%"></i></li>`;
+          }).join('')}</ol>
+          ${missing(cols.filter((c) => val(c, b) == null), b)}
+          <footer>${b.top ? `Record: ${esc(b.top)}, ${fmt(b, b.max)} · ` : ''}Source: ${srcLinks(has, b)}</footer></article>`;
+      }).join('')}</div>` : '<p class="bs-empty">None of these benchmarks has two of your models on it yet. Try “Most scores” above, or another set.</p>'}
+      ${waiting.length ? `<details class="bs-wait"${ready.length ? '' : ' open'}><summary>${plural(waiting.length, 'benchmark')} with too few scores to compare</summary><ul>${waiting.map((b) => {
+        const got = cols.filter((c) => val(c, b) != null);
+        return `<li><strong>${esc(b.name)}</strong><span>${got.length ? `${got.map((c) => `${esc(c.name)} ${fmt(b, val(c, b))}${isClaim(c, b) ? ' (maker’s number)' : ''}`).join(', ')}. ` : ''}${b.top ? `Best so far: ${esc(b.top)}, ${fmt(b, b.max)}.` : 'No tracked model has a score.'}</span></li>`;
+      }).join('')}</ul></details>` : ''}`;
+    }
+
+    // Two models on every benchmark both have been scored on, whatever set is chosen.
+    function duelView(cols, hl) {
+      if (cols.length < 2) return '<p class="bs-empty">Add a second model to compare one on one.</p>';
+      const a = cols.find((c) => c.id === hl) || cols[0];
+      const z = cols.find((c) => c.id === rival && c.id !== a.id) || cols.find((c) => c.id !== a.id);
+      const both = data.benchmarks.filter((b) => a.bench[b.id] != null && z.bench[b.id] != null);
+      const wins = (x, y) => both.filter((b) => x.bench[b.id] - y.bench[b.id] > 1e-9).length;
+      const wa = wins(a, z), wz = wins(z, a), ties = both.length - wa - wz;
+      const sel = (id, cur, label) => `<select id="${id}" aria-label="${label}">${cols.map((c) => `<option value="${esc(c.id)}"${c.id === cur ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select>`;
+      const head = `<div class="bs-duel-head"><div>${a.icon}${sel('bs-a', a.id, 'First model')}</div><p><b>${wa}</b><span>to</span><b>${wz}</b><small>${ties ? `${plural(ties, 'tie')} · ` : ''}${plural(both.length, 'shared benchmark')}</small></p><div>${z.icon}${sel('bs-z', z.id, 'Second model')}</div></div>`;
+      if (!both.length) return `${head}<p class="bs-empty">These two haven’t been tested on the same benchmark yet.</p>`;
+      return head + [...new Set(both.map((b) => b.group))].map((g) => [g, both.filter((b) => b.group === g)]).map(([g, list]) => `<section class="bs-duel"><h3>${esc(g)}</h3><ul>${list.map((b) => {
+        const va = a.bench[b.id], vz = z.bench[b.id], w = (v) => Math.min(100, Math.max(1, bar(b, v, b.max)));
+        const side = (c, v, o, cls) => `<span class="bs-side ${cls}${v > o ? ' win' : ''}" title="${esc(`${c.name}: ${fmt(b, v)} (${origin(c, b)})`)}"><b>${fmt(b, v)}</b><i style="--w:${w(v)}%"></i></span>`;
+        return `<li>${side(a, va, vz, 'l')}<span class="bs-mid" title="${esc(b.desc)}">${esc(b.name)}</span>${side(z, vz, va, 'r')}</li>`;
+      }).join('')}</ul></section>`).join('');
+    }
+
+    // Every number in one grid. Clicking a benchmark ranks the columns by it.
+    function tableView(cols, benches, hl) {
+      const list = rankBy ? [...cols].sort((a, b) => (b.bench[rankBy] ?? -Infinity) - (a.bench[rankBy] ?? -Infinity)) : cols;
+      const cell = (b, c, top, n) => {
+        const v = val(c, b), on = c.id === hl ? ' hl' : '';
+        if (v == null) { const e = earlier(c, b); return `<td class="sd-na${on}">Not scored${e ? `<small class="sd-d">${esc(e.name)}: ${fmt(b, e.v)}</small>` : ''}</td>`; }
+        const claim = isClaim(c, b), best = !claim && n > 1 && v === top;
+        return `<td class="${best ? 'best' : ''}${on}"><a class="sd-v" href="${esc(originUrl(c, b))}" target="_blank" rel="noopener" title="${esc(`Source: ${origin(c, b)}`)}">${fmt(b, v)}</a>${claim ? claimTag : ''}</td>`;
+      };
+      return `<div class="sd-wrap" tabindex="0" role="region" aria-label="All scores"><table class="sd" style="--n:${list.length}">
+        <thead><tr><th scope="col" class="sd-corner">Click a benchmark to rank by it</th>${list.map((c) => `<th scope="col" class="sd-m${c.id === hl ? ' hl' : ''}"><button type="button" class="sd-focus" data-id="${esc(c.id)}" aria-pressed="${c.id === hl}" title="Highlight ${esc(c.name)}">${c.icon}<strong>${esc(c.name)}</strong></button></th>`).join('')}</tr></thead>
+        <tbody>${benches.map((b) => {
+          const vals = list.map((c) => c.bench[b.id]).filter((v) => v != null), on = rankBy === b.id;
+          return `<tr class="${on ? 'ranked' : ''}"><th scope="row"><button type="button" class="sd-rank" data-b="${b.id}" aria-pressed="${on}"><span class="sd-label">${esc(b.name)}</span><small>${esc(b.desc)}</small></button></th>${list.map((c) => cell(b, c, Math.max(...vals), vals.length)).join('')}</tr>`;
+        }).join('')}</tbody></table></div>`;
+    }
+
     function renderSetUi() {
       $$('.sd-sets [data-set]', sd).forEach((c) => { const on = c.dataset.set === setId; c.classList.toggle('on', on); c.setAttribute('aria-pressed', String(on)); });
+      $$('.chip[data-lineup]', sd).forEach((c) => { const l = lineup(c.dataset.lineup), on = l.length > 0 && l.length === picks.length && l.every((id) => picks.includes(id)); c.hidden = l.length < 2; c.classList.toggle('on', on); c.setAttribute('aria-pressed', String(on)); });
       $$('input', picker).forEach((i) => { i.checked = shown.includes(i.value); });
       $('.sd-pick-n', picker).textContent = `${shown.length} shown${setId === 'custom' ? ' · custom' : ''}`;
+      $$('[data-view]', sd).forEach((t) => { const on = t.dataset.view === view; t.setAttribute('aria-selected', String(on)); t.tabIndex = on ? 0 : -1; if (on) body.setAttribute('aria-labelledby', t.id); });
+    }
+
+    // Ready-made line-ups, five models each. "Most scores" follows the chosen benchmarks.
+    const inSet = (id) => shown.filter((b) => M[id].bench[b] != null).length;
+    function lineup(kind) {
+      if (kind === 'start') return start;
+      const all = Object.keys(M), power = (id) => M[id].eci?.v ?? Object.keys(M[id].bench).length / 1000;
+      const known = all.filter((id) => Object.keys(M[id].bench).length >= 3).sort((a, b) => power(b) - power(a));
+      // One version of each model: "V4.1 Flash" and "V4.1 Flash 1214" would only repeat each other.
+      const line = (id) => `${M[id].lab} ${M[id].name}`.toLowerCase().replace(/[\d.]+/g, '').replace(/\s+/g, ' ').trim();
+      const five = (ids) => ids.filter((id, i) => ids.findIndex((x) => line(x) === line(id)) === i).slice(0, 5);
+      if (kind === 'open') return five(known.filter((id) => M[id].open));
+      if (kind === 'cheap') return five(known.filter((id) => (3 * M[id].input + M[id].output) / 4 < 1));
+      if (kind === 'full') return five(all.filter((id) => inSet(id) > 0).sort((a, b) => inSet(b) - inSet(a) || power(b) - power(a)));
+      return five(known);
     }
 
     function add(id) {
-      if (picks.includes(id)) { notice = `${data.models[id].name} is already in the showdown.`; return renderShowdown(); }
-      if (picks.length >= MAX) { notice = `Up to ${MAX} models — remove one first.`; return renderShowdown(); }
-      picks.push(id);
-      if (!focus) focus = id;
+      if (picks.includes(id)) notice = `${M[id].name} is already in the showdown.`;
+      else if (picks.length >= MAX) notice = `Up to ${MAX} models. Remove one first.`;
+      else picks.push(id);
       renderShowdown();
     }
     function remove(id) {
       picks.splice(picks.indexOf(id), 1);
-      if (focus === id) focus = picks[0];
+      if (focus === id) focus = null;
+      if (rival === id) rival = null;
       renderShowdown();
     }
 
@@ -852,7 +975,7 @@
         b.closest('.mrow').classList.toggle('picked', on);
       });
       if (!tray) return;
-      $('.ctray-picks', tray).innerHTML = picks.map((id) => `<button type="button" class="ctray-pick" data-pick="${esc(id)}" title="Remove ${esc(data.models[id].name)}">${data.models[id].icon}<span>${esc(data.models[id].name)}</span><i aria-hidden="true">×</i></button>`).join('');
+      $('.ctray-picks', tray).innerHTML = picks.map((id) => `<button type="button" class="ctray-pick" data-pick="${esc(id)}" title="Remove ${esc(M[id].name)}">${M[id].icon}<span>${esc(M[id].name)}</span><i aria-hidden="true">×</i></button>`).join('');
       $('.ctray-n', tray).textContent = `${picks.length} of ${MAX} in the showdown`;
       showTray();
     }
@@ -862,31 +985,76 @@
       document.body.classList.toggle('has-tray', !tray.hidden);
     };
 
+    // Model search: up to eight matches with how many of the shown benchmarks each has.
+    let at = 0;
+    function suggest() {
+      const q = addInput.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+      const hits = Object.keys(M).filter((id) => !picks.includes(id) && q.every((w) => `${M[id].name} ${M[id].lab}`.toLowerCase().includes(w)) && (q.length || inSet(id)))
+        .sort((a, b) => (q.length ? 0 : inSet(b) - inSet(a))).slice(0, 8);
+      at = 0;
+      const full = picks.length >= MAX;
+      opts.innerHTML = full ? `<li class="bs-note">Up to ${MAX} models. Remove one first.</li>` : hits.length ? hits.map((id, i) => `<li role="option" id="sd-o${i}" data-add="${esc(id)}" aria-selected="${!i}">${M[id].icon}<span>${esc(M[id].name)}<small>${esc(M[id].lab)}</small></span><i>${inSet(id)} of ${shown.length} scored</i></li>`).join('') : '<li class="bs-note">No model matches.</li>';
+      openOpts(true);
+    }
+    function openOpts(on) {
+      opts.hidden = !on;
+      addInput.setAttribute('aria-expanded', String(on));
+      on && $(`#sd-o${at}`) ? addInput.setAttribute('aria-activedescendant', `sd-o${at}`) : addInput.removeAttribute('aria-activedescendant');
+    }
+
     if (sd) {
-      table.addEventListener('click', (e) => {
-        const x = e.target.closest('.sd-x'); if (x) return remove(x.dataset.id);
-        const fb = e.target.closest('.sd-focus'); if (fb) { focus = fb.dataset.id; return renderShowdown(); }
-        const r = e.target.closest('.sd-rank'); if (r) { rankBy = rankBy === r.dataset.b ? null : r.dataset.b; return renderShowdown(); }
+      const setView = (v) => { view = v; renderShowdown(); };
+      sd.addEventListener('click', (e) => {
+        const hit = (s) => e.target.closest(s);
+        let x;
+        if ((x = hit('.sd-x'))) return remove(x.dataset.id);
+        if ((x = hit('.bs-focus, .sd-focus'))) {
+          focus = x.dataset.id; const cls = x.classList[0]; renderShowdown();
+          return $$(`.${cls}`, sd).find((f) => f.dataset.id === focus)?.focus({ preventScroll: true });
+        }
+        if ((x = hit('.sd-rank'))) { const id = x.dataset.b; rankBy = rankBy === id ? null : id; renderShowdown(); return $(`.sd-rank[data-b="${id}"]`, sd)?.focus({ preventScroll: true }); }
+        if ((x = hit('[data-set]'))) { setId = x.dataset.set; shown = SETS[setId].ids; return renderShowdown(); }
+        if ((x = hit('[data-lineup]'))) { picks.splice(0, picks.length, ...lineup(x.dataset.lineup)); focus = rival = null; return renderShowdown(); }
+        if ((x = hit('[data-view]'))) return setView(x.dataset.view);
+        if (hit('.sd-reset')) { picks.splice(0, picks.length, ...start); focus = rival = rankBy = null; view = 'bars'; setId = data.sets[0].id; shown = SETS[setId].ids; return renderShowdown(); }
+        if ((x = hit('.bs-copy'))) {
+          const url = new URL(location.href); url.hash = 'showdown';
+          const said = (t) => { x.textContent = t; setTimeout(() => { x.textContent = 'Copy link'; }, 1800); };
+          (navigator.clipboard?.writeText(url.href) || Promise.reject()).then(() => said('Copied'), () => said('Copy failed'));
+        }
       });
-      addInput.addEventListener('input', () => {
-        const id = byName[addInput.value.trim().toLowerCase()];
-        if (id) { addInput.value = ''; add(id); }
+      $('.bs-tabs', sd).addEventListener('keydown', (e) => {
+        const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!step) return;
+        e.preventDefault();
+        setView(VIEWS[(VIEWS.indexOf(view) + step + VIEWS.length) % VIEWS.length]);
+        $(`[data-view="${view}"]`, sd).focus();
       });
+      // One on one: choosing the model already on the other side swaps the two.
+      body.addEventListener('change', (e) => {
+        const [a, z] = ['#bs-a', '#bs-z'].map((q) => $(q, body)); if (!a) return;
+        const was = focus || $('.bs-focus[aria-pressed="true"]', sd)?.dataset.id;
+        const old = [...z.options].find((o) => o.defaultSelected)?.value;
+        if (e.target === a) { focus = a.value; rival = a.value === old ? was : old; } else { rival = z.value; focus = z.value === was ? old : was; }
+        const id = e.target.id; renderShowdown(); $(`#${id}`)?.focus({ preventScroll: true });
+      });
+      addInput.addEventListener('input', suggest);
+      addInput.addEventListener('focus', suggest);
+      addInput.addEventListener('blur', () => openOpts(false));
+      opts.addEventListener('mousedown', (e) => e.preventDefault()); // keep focus so the click lands
+      const choose = (id) => { addInput.value = ''; add(id); openOpts(false); };
+      opts.addEventListener('click', (e) => { const o = e.target.closest('[data-add]'); if (o) choose(o.dataset.add); });
       addInput.addEventListener('keydown', (e) => {
-        if (e.key !== 'Enter') return;
-        const q = addInput.value.trim().toLowerCase();
-        const id = byName[q] || Object.keys(byName).filter((n) => n.includes(q)).map((n) => byName[n])[0];
-        if (q && id) { addInput.value = ''; add(id); }
-      });
-      diffBox.addEventListener('change', renderShowdown);
-      barsBox.addEventListener('change', () => { sd.classList.toggle('no-bars', !barsBox.checked); renderShowdown(); });
-      $('.sd-reset', sd).addEventListener('click', () => {
-        picks.splice(0, picks.length, ...start); focus = picks[0]; rankBy = null;
-        setId = data.sets[0].id; shown = SETS[setId].ids; renderShowdown();
-      });
-      $('.sd-sets .chips', sd).addEventListener('click', (e) => {
-        const c = e.target.closest('[data-set]'); if (!c) return;
-        setId = c.dataset.set; shown = SETS[setId].ids; renderShowdown();
+        const list = $$('[data-add]', opts);
+        // Without preventDefault the browser clears the box, which counts as input and reopens the list.
+        if (e.key === 'Escape') { if (!opts.hidden) e.preventDefault(); return openOpts(false); }
+        if (e.key === 'Enter' && !opts.hidden && list[at]) { e.preventDefault(); return choose(list[at].dataset.add); }
+        const step = { ArrowDown: 1, ArrowUp: -1 }[e.key]; if (!step) return;
+        e.preventDefault();
+        if (opts.hidden) return suggest();
+        if (!list.length) return;
+        at = (at + step + list.length) % list.length;
+        list.forEach((o, i) => o.setAttribute('aria-selected', String(i === at)));
+        openOpts(true);
       });
       // Ticking a box turns the current set into a custom one, keeping the catalog's order.
       picker.addEventListener('change', () => {
@@ -894,7 +1062,6 @@
         shown = data.benchmarks.map((b) => b.id).filter((id) => $(`input[value="${id}"]`, picker).checked);
         renderShowdown();
       });
-      $('.sd-suggest', sd).addEventListener('click', (e) => { const b = e.target.closest('[data-add]'); if (b) add(b.dataset.add); });
       tbody.addEventListener('click', (e) => {
         const b = e.target.closest('.pick'); if (!b) return;
         picks.includes(b.dataset.pick) ? remove(b.dataset.pick) : add(b.dataset.pick);

@@ -29,12 +29,14 @@
     update: { label: 'Updates', one: 'Update', w: 3 },
     skills: { label: 'Skills', one: 'Skill', w: 3 },
     mcp: { label: 'MCP', one: 'MCP', w: 3 },
+    cli: { label: 'CLIs', one: 'CLI', w: 3 },
+    app: { label: 'Apps', one: 'App', w: 3 },
     discussion: { label: 'Discussions', one: 'HN', w: 1 },
   };
-  const SCOPES = ['all', 'tool', 'update', 'news', 'model', 'lab', 'skills', 'mcp', 'learn', 'page'];
+  const SCOPES = ['all', 'tool', 'update', 'news', 'model', 'lab', 'skills', 'mcp', 'cli', 'app', 'learn', 'page'];
   // The section you're in gets a nudge in the ranking.
   const path = location.pathname.replace(/\/index\.html$/, '/');
-  const here = /\/models\//.test(path) ? 'model' : /\/news\//.test(path) ? 'news' : /\/skills\//.test(path) ? 'skills' : /\/mcp\//.test(path) ? 'mcp' : /\/learn\//.test(path) ? 'learn' : /\/tools\//.test(path) ? 'tool' : 'update';
+  const here = /\/models\//.test(path) ? 'model' : /\/news\//.test(path) ? 'news' : /\/skills\//.test(path) ? 'skills' : /\/mcp\//.test(path) ? 'mcp' : /\/clis\//.test(path) ? 'cli' : /\/apps\//.test(path) ? 'app' : /\/learn\//.test(path) ? 'learn' : /\/tools\//.test(path) ? 'tool' : 'update';
   const IDEAS = ['claude code', 'cursor pricing', 'free models', 'mcp github', 'reasoning', 'context window', 'gemini', 'open weights', 'codex release', 'tokens', 'copilot', 'skills'];
 
   // ── index ───────────────────────────────────────────
@@ -120,7 +122,7 @@
       const mono = it.i.startsWith('~'), src = ROOT + it.i.replace(/^~/, '');
       return `<span class="sk-ic has" style="--c:${esc(it.c || '#888')}">${mono ? `<i style="-webkit-mask-image:url('${esc(src)}');mask-image:url('${esc(src)}')"></i>` : `<img src="${esc(src)}" alt="" loading="lazy">`}</span>`;
     }
-    const sym = { here: '¶', command: '›', page: '◰', learn: '✦', news: '◆', update: '↑', skills: '◇', mcp: '⌁', discussion: 'Y', tool: (it.n || '?')[0], company: (it.n || '?')[0], lab: (it.n || '?')[0], model: (it.n || '?')[0] }[it.t] || '•';
+    const sym = { here: '¶', command: '›', page: '◰', learn: '✦', news: '◆', update: '↑', skills: '◇', mcp: '⌁', cli: '$', app: '▣', discussion: 'Y', tool: (it.n || '?')[0], company: (it.n || '?')[0], lab: (it.n || '?')[0], model: (it.n || '?')[0] }[it.t] || '•';
     return `<span class="sk-ic sk-ic-${it.t}"${it.c ? ` style="--c:${esc(it.c)}"` : ''}>${esc(sym)}</span>`;
   };
 

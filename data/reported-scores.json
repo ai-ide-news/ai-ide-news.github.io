@@ -1,0 +1,110 @@
+[
+  {
+    "model": "moonshotai/kimi-k3.1-pro",
+    "bench": "dswe",
+    "value": 0.755,
+    "url": "https://huggingface.co/moonshotai/Kimi-K3.1-Pro",
+    "published": "2026-10-23",
+    "variant": "DeepSWE v1.1 (max reasoning effort, Claude Code harness)",
+    "quote": "DeepSWE v1.1 | 75.5"
+  },
+  {
+    "model": "moonshotai/kimi-k3.1-pro",
+    "bench": "hle",
+    "value": 0.511,
+    "url": "https://huggingface.co/moonshotai/Kimi-K3.1-Pro",
+    "published": "2026-10-23",
+    "variant": "HLE-Full (2,500 questions, without tools, max reasoning effort)",
+    "quote": "HLE-Full | 51.1"
+  },
+  {
+    "model": "deepseek/deepseek-v4.1-flash-1017",
+    "bench": "dswe",
+    "value": 0.77,
+    "url": "https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1017",
+    "published": "2026-10-17",
+    "variant": "DeepSWE v1.1 (Mini-SWE-V2 harness)",
+    "quote": "| DeepSWE v1.1 | 77.0 |"
+  },
+  {
+    "model": "deepseek/deepseek-v4.1-flash-1017",
+    "bench": "hle",
+    "value": 0.426,
+    "url": "https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1017",
+    "published": "2026-10-17",
+    "variant": "HLE w/o tools (full 2,500-question set; 44.0 on text-only subset)",
+    "quote": "| HLE w/o tools | 42.6 (44.0†) |"
+  },
+  {
+    "model": "deepseek/deepseek-v4.1-flash",
+    "bench": "dswe",
+    "value": 0.742,
+    "url": "https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash",
+    "published": "2026-09-09",
+    "variant": "DeepSWE v1.1 (Resolved, DeepSeek Harness Minimal, max reasoning effort)",
+    "quote": "| DeepSWE v1.1 (Resolved) | 74.0 | 73.0 | 67.5 | 66.9 | 62.7 | 54.4 | **74.2** |"
+  },
+  {
+    "model": "deepseek/deepseek-v4.1-flash",
+    "bench": "hle",
+    "value": 0.368,
+    "url": "https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash",
+    "published": "2026-09-09",
+    "variant": "HLE (Pass@1, full 2,500-question set, without tools; 39.1 on text-only subset)",
+    "quote": "| HLE (Pass@1) | **56.3** | 44.5 | 43.5 | 42.0† | 42.7† | 37.8† | 36.8 (39.1†) |"
+  },
+  {
+    "model": "x-ai/grok-4.7",
+    "bench": "dswe",
+    "value": 0.71,
+    "url": "https://spacexsi.com/news/grok-4-7",
+    "published": "2026-09-21",
+    "variant": "DeepSWE v1.1 (high effort)",
+    "quote": "Software engineering DeepSWE v1.1 71.0%*"
+  },
+  {
+    "model": "mistralai/mistral-large-4-0",
+    "bench": "dswe",
+    "value": 0.617,
+    "url": "https://mistral.ai/news/mistral-large-4/",
+    "published": "2026-10-06",
+    "variant": "DeepSWE v1.1",
+    "quote": "scoring 61.7% on DeepSWE v1.1, 59.4% on SWE-Atlas-QnA, and 28.3% on Terminal-Bench 4."
+  },
+  {
+    "model": "meta/muse-wonder",
+    "bench": "dswe",
+    "value": 0.788,
+    "url": "https://dev.meta.ai/models/muse-wonder",
+    "published": "2026-10-12",
+    "variant": "DeepSWE 1.1 (Muse Wonder, long horizon coding)",
+    "quote": "DeepSWE 1.1 Long horizon coding | 79.0 | 78.8 |"
+  },
+  {
+    "model": "amazon/ergo-1.0",
+    "bench": "fswe",
+    "value": 0.315,
+    "url": "https://huggingface.co/Amazon-FMR/Ergo",
+    "published": "2026-12-01",
+    "variant": "FrontierSWE v2 (Score)",
+    "quote": "74.2% on DeepSWE, 31.5% on FrontierSWE v2, 46.2% on Terminal-Bench 4.0"
+  },
+  {
+    "model": "amazon/ergo-1.0",
+    "bench": "dswe",
+    "value": 0.742,
+    "url": "https://huggingface.co/Amazon-FMR/Ergo",
+    "published": "2026-12-01",
+    "variant": "DeepSWE (pass@1)",
+    "quote": "74.2% on DeepSWE, 31.5% on FrontierSWE v2, 46.2% on Terminal-Bench 4.0"
+  },
+  {
+    "model": "minimax/minimax-m4",
+    "bench": "fswe",
+    "value": 0.388,
+    "url": "https://arxiv.org/html/2612.11484v1",
+    "published": "2026-12-07",
+    "variant": "Frontier SWE-v2 (internal evaluation, Table 38)",
+    "quote": "Frontier SWE-v2 | 38.8"
+  }
+]

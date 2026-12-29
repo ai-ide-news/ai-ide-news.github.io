@@ -59,6 +59,7 @@ jobs:
           ADSTERRA_SIDE_SRC: ${{ vars.ADSTERRA_SIDE_SRC }}
           CF_ANALYTICS_TOKEN: ${{ vars.CF_ANALYTICS_TOKEN }}
           FEED_PROXY: ${{ vars.FEED_PROXY }}   # optional: My feed outside sources (worker/)
+          RATINGS_API: ${{ vars.RATINGS_API }}   # optional: star ratings (ratings/)
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}   # README lookups when resolving new logos
           INDEXNOW_KEY: ${{ vars.INDEXNOW_KEY }}   # optional: publishes the IndexNow key file
       - name: Validate built search metadata and sitemap
