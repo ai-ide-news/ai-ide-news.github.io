@@ -1,5 +1,5 @@
 {
- "updatedAt": "2026-12-29T23:31:19.461Z",
+ "updatedAt": "2026-12-29T23:45:37.461Z",
  "days": [
   {
    "date": "2026-12-29",
@@ -707,6 +707,24 @@
      "source": "github"
     },
     {
+     "key": "repo:withabdul/eling",
+     "type": "cli",
+     "id": "withabdul/eling",
+     "name": "Eling",
+     "owner": "withabdul",
+     "avatar": "https://avatars.githubusercontent.com/u/50512936?v=4",
+     "description": "Local-first, high-recall long-term memory engine for AI coding agents (Antigravity, Codex CLI, Cursor, OpenCode, and any MCP client) — built in Rust as a single SQLite-backed binary.",
+     "url": "https://github.com/withabdul/eling",
+     "homepage": null,
+     "repo": "withabdul/eling",
+     "language": "Rust",
+     "license": "Apache-2.0",
+     "stars": 76,
+     "createdAt": "2026-12-06T08:30:13Z",
+     "foundAt": "2026-12-29T23:45:37.461Z",
+     "source": "github"
+    },
+    {
      "key": "repo:arhen/pi-blood",
      "type": "cli",
      "id": "arhen/pi-blood",
@@ -758,6 +776,24 @@
      "stars": 60,
      "createdAt": "2026-12-23T13:51:14Z",
      "foundAt": "2026-12-29T13:53:34.685Z",
+     "source": "github"
+    },
+    {
+     "key": "repo:viticci/mailctl",
+     "type": "cli",
+     "id": "viticci/mailctl",
+     "name": "Mailctl",
+     "owner": "viticci",
+     "avatar": "https://avatars.githubusercontent.com/u/2583235?v=4",
+     "description": "Apple Mail from Terminal and AI apps on macOS: read, search, organize, and save drafts. Never sends.",
+     "url": "https://github.com/viticci/mailctl",
+     "homepage": "https://www.macstories.net/",
+     "repo": "viticci/mailctl",
+     "language": "Python",
+     "license": "MIT",
+     "stars": 53,
+     "createdAt": "2026-12-19T09:10:38Z",
+     "foundAt": "2026-12-29T23:45:37.461Z",
      "source": "github"
     },
     {
@@ -923,6 +959,60 @@
      "source": "github"
     },
     {
+     "key": "repo:paralov/app-bloxbot-ai",
+     "type": "app",
+     "id": "paralov/app-bloxbot-ai",
+     "name": "App Bloxbot AI",
+     "owner": "paralov",
+     "avatar": "https://avatars.githubusercontent.com/u/199596648?v=4",
+     "description": "A desktop app for building Roblox games with AI",
+     "url": "https://github.com/paralov/app-bloxbot-ai",
+     "homepage": "https://bloxbot.ai/",
+     "repo": "paralov/app-bloxbot-ai",
+     "language": "TypeScript",
+     "license": "MIT",
+     "stars": 243,
+     "createdAt": "2026-02-09T15:56:13Z",
+     "foundAt": "2026-12-29T23:45:37.461Z",
+     "source": "github"
+    },
+    {
+     "key": "repo:zengzag/workavatar",
+     "type": "app",
+     "id": "zengzag/workavatar",
+     "name": "WorkAvatar",
+     "owner": "zengzag",
+     "avatar": "https://avatars.githubusercontent.com/u/19953305?v=4",
+     "description": "A desktop app for autonomous AI digital employees — with an offline-first local knowledge base and an extensible plugin ecosystem.",
+     "url": "https://github.com/zengzag/WorkAvatar",
+     "homepage": null,
+     "repo": "zengzag/WorkAvatar",
+     "language": "TypeScript",
+     "license": "MIT",
+     "stars": 243,
+     "createdAt": "2026-05-11T14:10:08Z",
+     "foundAt": "2026-12-29T23:45:37.461Z",
+     "source": "github"
+    },
+    {
+     "key": "repo:chienbm98/foxprofile",
+     "type": "app",
+     "id": "chienbm98/foxprofile",
+     "name": "Foxprofile",
+     "owner": "chienbm98",
+     "avatar": "https://avatars.githubusercontent.com/u/33162283?v=4",
+     "description": "Free, open-source anti-detect browser profile manager: per-profile fingerprint, cookies and proxy, Camoufox and Chrome engines, desktop app, REST API and MCP server for AI agents. Self-hosted alternative to GoLogin / MoreLogin.",
+     "url": "https://github.com/chienbm98/foxprofile",
+     "homepage": "https://github.com/chienbm98/foxprofile/releases/latest",
+     "repo": "chienbm98/foxprofile",
+     "language": "Python",
+     "license": "MIT",
+     "stars": 235,
+     "createdAt": "2026-10-07T19:48:26Z",
+     "foundAt": "2026-12-29T23:45:37.461Z",
+     "source": "github"
+    },
+    {
      "key": "repo:danielsyn/safeai",
      "type": "app",
      "id": "danielsyn/safeai",
@@ -1028,6 +1118,24 @@
      "stars": 45,
      "createdAt": "2026-12-29T14:13:39Z",
      "foundAt": "2026-12-29T14:54:06.279Z",
+     "source": "github"
+    },
+    {
+     "key": "repo:liu-x-x-lab/rcodex",
+     "type": "app",
+     "id": "liu-x-x-lab/rcodex",
+     "name": "Rcodex",
+     "owner": "liu-x-x-lab",
+     "avatar": "https://avatars.githubusercontent.com/u/17822290?v=4",
+     "description": "Self-hosted AI coding console — continue the same AI coding task across phone, desktop, and browser.",
+     "url": "https://github.com/liu-x-x-lab/rcodex",
+     "homepage": "https://rcodex.org/",
+     "repo": "liu-x-x-lab/rcodex",
+     "language": "TypeScript",
+     "license": "AGPL-3.0",
+     "stars": 42,
+     "createdAt": "2026-11-30T03:01:34Z",
+     "foundAt": "2026-12-29T23:45:37.461Z",
      "source": "github"
     },
     {
