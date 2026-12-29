@@ -834,6 +834,14 @@
    "mono": false,
    "src": "https://raw.githubusercontent.com/algorithmicsuperintelligence/openevolve/main/openevolve-logo.png",
    "tone": null
+  },
+  "gh-thinkrail-thinkrail": {
+   "logo": null,
+   "checked": 1798556654420,
+   "file": "gh-thinkrail-thinkrail.svg",
+   "mono": false,
+   "src": "https://thinkrail.ai/favicon.svg",
+   "tone": null
   }
  }
 }
