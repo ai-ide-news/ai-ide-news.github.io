@@ -13,7 +13,7 @@ compatibility_date = "2026-10-01"
 [[d1_databases]]
 binding = "DB"
 database_name = "aiticker-ratings"
-database_id = "00000000-0000-0000-0000-000000000000" # placeholder: replace after `wrangler d1 create`
+database_id = "c3b989ca-a060-46eb-a464-6dec5d7ed285"
 migrations_dir = "migrations"
 
 [vars]
