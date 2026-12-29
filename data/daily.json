@@ -1,5 +1,5 @@
 {
- "updatedAt": "2026-12-29T17:19:11.935Z",
+ "updatedAt": "2026-12-29T23:31:19.461Z",
  "days": [
   {
    "date": "2026-12-29",
@@ -23,6 +23,24 @@
      "source": "github"
     },
     {
+     "key": "repo:joker-chichi/claude-mv-skill",
+     "type": "skill",
+     "id": "joker-chichi/claude-mv-skill",
+     "name": "Claude Mv Skill",
+     "owner": "Joker-chichi",
+     "avatar": "https://avatars.githubusercontent.com/u/154728091?v=4",
+     "description": "Claude Code skill for hand-painted animation and lyric music videos",
+     "url": "https://github.com/Joker-chichi/claude-mv-skill",
+     "homepage": null,
+     "repo": "Joker-chichi/claude-mv-skill",
+     "language": "JavaScript",
+     "license": null,
+     "stars": 314,
+     "createdAt": "2026-10-15T12:09:43Z",
+     "foundAt": "2026-12-29T23:31:19.461Z",
+     "source": "github"
+    },
+    {
      "key": "repo:mcncarl/yichen-research-skill",
      "type": "skill",
      "id": "mcncarl/yichen-research-skill",
@@ -38,6 +56,42 @@
      "stars": 298,
      "createdAt": "2026-12-11T04:12:16Z",
      "foundAt": "2026-12-29T13:36:50.102Z",
+     "source": "github"
+    },
+    {
+     "key": "repo:jha0313/svdev-skills",
+     "type": "skill",
+     "id": "jha0313/svdev-skills",
+     "name": "Svdev Skills",
+     "owner": "jha0313",
+     "avatar": "https://avatars.githubusercontent.com/u/100181229?v=4",
+     "description": "실밸개발자가 매일 쓰는 에이전트 스킬 — 이해(into)·위임(chief-of-staff)·검증(codex-review)을 줄여 주는 Claude Code/Codex skills",
+     "url": "https://github.com/jha0313/svdev-skills",
+     "homepage": null,
+     "repo": "jha0313/svdev-skills",
+     "language": "Python",
+     "license": "MIT",
+     "stars": 222,
+     "createdAt": "2026-04-28T14:00:56Z",
+     "foundAt": "2026-12-29T23:31:19.461Z",
+     "source": "github"
+    },
+    {
+     "key": "repo:codesiddhant/3d-animator-lite",
+     "type": "skill",
+     "id": "codesiddhant/3d-animator-lite",
+     "name": "3d Animator Lite",
+     "owner": "codesiddhant",
+     "avatar": "https://avatars.githubusercontent.com/u/54833015?v=4",
+     "description": "3D animation skill for Claude Code: type one sentence, get a cinematic 3D animation as MP4. Only code (three.js + shaders): no AI video model, no Blender, no credits. Text to 3D video with ocean, clouds, rain, lightning, motion blur, seamless loops, 4K. Works with Codex and Antigravity. Live demo inside.",
+     "url": "https://github.com/codesiddhant/3d-animator-lite",
+     "homepage": "https://www.siddhantgour.com/store/3d-animator?utm_source=github&utm_medium=about",
+     "repo": "codesiddhant/3d-animator-lite",
+     "language": "JavaScript",
+     "license": null,
+     "stars": 176,
+     "createdAt": "2026-12-25T07:47:05Z",
+     "foundAt": "2026-12-29T23:31:19.461Z",
      "source": "github"
     },
     {
