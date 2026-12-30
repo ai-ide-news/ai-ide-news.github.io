@@ -1,9 +1,27 @@
 {
- "updatedAt": "2026-12-30T17:04:06.084Z",
+ "updatedAt": "2026-12-30T23:08:30.598Z",
  "days": [
   {
    "date": "2026-12-30",
    "items": [
+    {
+     "key": "repo:luismdev/game-mechanics-skill",
+     "type": "skill",
+     "id": "luismdev/game-mechanics-skill",
+     "name": "Game Mechanics Skill",
+     "owner": "luisMDev",
+     "avatar": "https://avatars.githubusercontent.com/u/11176129?v=4",
+     "description": "Claude Code skill with 20 game design mechanics that make games fun, transcribed from a post by @gognaa",
+     "url": "https://github.com/luisMDev/game-mechanics-skill",
+     "homepage": null,
+     "repo": "luisMDev/game-mechanics-skill",
+     "language": null,
+     "license": null,
+     "stars": 353,
+     "createdAt": "2026-12-30T01:21:27Z",
+     "foundAt": "2026-12-30T23:08:30.598Z",
+     "source": "github"
+    },
     {
      "key": "repo:jasper1277/muse-video-replica",
      "type": "skill",
