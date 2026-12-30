@@ -1,5 +1,5 @@
 {
- "updatedAt": "2026-12-30T06:37:45.700Z",
+ "updatedAt": "2026-12-30T12:56:55.516Z",
  "days": [
   {
    "date": "2026-12-30",
@@ -41,6 +41,42 @@
      "source": "github"
     },
     {
+     "key": "repo:ghostayame/data-broker-opt-out-skill",
+     "type": "skill",
+     "id": "ghostayame/data-broker-opt-out-skill",
+     "name": "Data Broker Opt Out Skill",
+     "owner": "ghostayame",
+     "avatar": "https://avatars.githubusercontent.com/u/375348959?v=4",
+     "description": "A Claude skill that finds data brokers and people-search sites exposing your personal information, then helps you opt out.",
+     "url": "https://github.com/ghostayame/data-broker-opt-out-skill",
+     "homepage": null,
+     "repo": "ghostayame/data-broker-opt-out-skill",
+     "language": null,
+     "license": "MIT",
+     "stars": 171,
+     "createdAt": "2026-12-29T23:06:48Z",
+     "foundAt": "2026-12-30T12:56:55.516Z",
+     "source": "github"
+    },
+    {
+     "key": "repo:f/face-3d-skill",
+     "type": "skill",
+     "id": "f/face-3d-skill",
+     "name": "Face 3d Skill",
+     "owner": "f",
+     "avatar": "https://avatars.githubusercontent.com/u/196477?v=4",
+     "description": "Claude Code skill: turn a few phone videos of your face into a realistic 3D head that moves, in the browser and in Blender",
+     "url": "https://github.com/f/face-3d-skill",
+     "homepage": "https://fka.view.fast/",
+     "repo": "f/face-3d-skill",
+     "language": "Python",
+     "license": "MIT",
+     "stars": 163,
+     "createdAt": "2026-12-27T21:21:27Z",
+     "foundAt": "2026-12-30T12:56:55.516Z",
+     "source": "github"
+    },
+    {
      "key": "repo:pedrambuilds/youtube-agent-skill",
      "type": "skill",
      "id": "pedrambuilds/youtube-agent-skill",
@@ -56,6 +92,24 @@
      "stars": 155,
      "createdAt": "2026-12-15T00:09:12Z",
      "foundAt": "2026-12-30T06:06:08.758Z",
+     "source": "github"
+    },
+    {
+     "key": "repo:bitendo-games/bitendo-retro-game-creator",
+     "type": "skill",
+     "id": "bitendo-games/bitendo-retro-game-creator",
+     "name": "Bitendo Retro Game Creator",
+     "owner": "Bitendo-Games",
+     "avatar": "https://avatars.githubusercontent.com/u/368279238?v=4",
+     "description": "每个好点子，插卡就能玩 · Build，Play&Remix ｜ 用 Codex 创作小游戏、试玩 BitBoy 卡带、复用像素模型，准备双语封面和发布包。A Codex skill for building retro games, playtesting cartridges and remixing pixel models.",
+     "url": "https://github.com/Bitendo-Games/bitendo-retro-game-creator",
+     "homepage": "https://bitendo.online/",
+     "repo": "Bitendo-Games/bitendo-retro-game-creator",
+     "language": "HTML",
+     "license": null,
+     "stars": 103,
+     "createdAt": "2026-12-12T16:08:25Z",
+     "foundAt": "2026-12-30T12:56:55.516Z",
      "source": "github"
     },
     {
