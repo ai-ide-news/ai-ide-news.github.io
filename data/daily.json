@@ -1,5 +1,5 @@
 {
- "updatedAt": "2026-12-31T17:16:04.545Z",
+ "updatedAt": "2026-12-31T23:16:13.450Z",
  "days": [
   {
    "date": "2026-12-31",
@@ -146,6 +146,24 @@
      "stars": 101,
      "createdAt": "2026-09-01T09:28:07Z",
      "foundAt": "2026-12-31T17:16:04.545Z",
+     "source": "github"
+    },
+    {
+     "key": "repo:atomheart-father/boxz-office",
+     "type": "skill",
+     "id": "atomheart-father/boxz-office",
+     "name": "BOXZ-Office",
+     "owner": "Atomheart-Father",
+     "avatar": "https://avatars.githubusercontent.com/u/90882389?v=4",
+     "description": "One back office to manage and review the work of Claude Code, Codex and other AI coding agents on your Mac: roles, work records, Skills, MCP and messages.",
+     "url": "https://github.com/Atomheart-Father/BOXZ-Office",
+     "homepage": "https://boxzstudio.xyz/projects/boxz-office/",
+     "repo": "Atomheart-Father/BOXZ-Office",
+     "language": "Python",
+     "license": "MIT",
+     "stars": 47,
+     "createdAt": "2026-10-04T20:29:59Z",
+     "foundAt": "2026-12-31T23:16:13.450Z",
      "source": "github"
     },
     {
