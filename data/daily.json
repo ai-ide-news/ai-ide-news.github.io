@@ -1,5 +1,5 @@
 {
- "updatedAt": "2027-01-01T23:31:55.466Z",
+ "updatedAt": "2027-01-01T23:45:34.489Z",
  "days": [
   {
    "date": "2027-01-01",
@@ -563,6 +563,24 @@
      "source": "github"
     },
     {
+     "key": "repo:qingchencloud/clawpanel",
+     "type": "app",
+     "id": "qingchencloud/clawpanel",
+     "name": "Clawpanel",
+     "owner": "qingchencloud",
+     "avatar": "https://avatars.githubusercontent.com/u/42165103?v=4",
+     "description": "🦞 Switch-First AI CLI & Agent Unified Control Center & Local Smart Router — 28 AI tools (Claude Code, Codex, Grok Build, Antigravity, OpenClaw, Hermes...), MCP/Prompts/Skills sync, 8 themes | Tauri v2 + Web Headless",
+     "url": "https://github.com/qingchencloud/clawpanel",
+     "homepage": "https://claw.qt.cool/",
+     "repo": "qingchencloud/clawpanel",
+     "language": "JavaScript",
+     "license": null,
+     "stars": 2928,
+     "createdAt": "2026-02-26T13:37:07Z",
+     "foundAt": "2027-01-01T23:45:34.489Z",
+     "source": "github"
+    },
+    {
      "key": "repo:lokospace-ai/lokospace-ai-desktop",
      "type": "app",
      "id": "lokospace-ai/lokospace-ai-desktop",
@@ -596,6 +614,24 @@
      "stars": 56,
      "createdAt": "2026-12-20T05:50:16Z",
      "foundAt": "2027-01-01T17:31:17.039Z",
+     "source": "github"
+    },
+    {
+     "key": "repo:raushan2015/servix",
+     "type": "app",
+     "id": "raushan2015/servix",
+     "name": "Servix",
+     "owner": "raushan2015",
+     "avatar": "https://avatars.githubusercontent.com/u/29309477?v=4",
+     "description": "Self-hosted Linux server management panel & mobile app with a built-in AI server assistant (AGPL-3.0-only)",
+     "url": "https://github.com/raushan2015/servix",
+     "homepage": "https://techshan.app/",
+     "repo": "raushan2015/servix",
+     "language": "TypeScript",
+     "license": "AGPL-3.0",
+     "stars": 34,
+     "createdAt": "2026-12-08T01:08:52Z",
+     "foundAt": "2027-01-01T23:45:34.489Z",
      "source": "github"
     }
    ]
