@@ -1,5 +1,5 @@
 {
- "updatedAt": "2027-01-01T06:40:03.599Z",
+ "updatedAt": "2027-01-01T15:48:46.963Z",
  "days": [
   {
    "date": "2027-01-01",
@@ -20,6 +20,42 @@
      "stars": 1243,
      "createdAt": "2025-07-09T07:46:08Z",
      "foundAt": "2027-01-01T06:40:03.599Z",
+     "source": "github"
+    },
+    {
+     "key": "repo:playlikemen/roblox-reels-skill",
+     "type": "skill",
+     "id": "playlikemen/roblox-reels-skill",
+     "name": "Roblox Reels Skill",
+     "owner": "playlikemen",
+     "avatar": "https://avatars.githubusercontent.com/u/348125460?v=4",
+     "description": "Claude skills for making vertical story reels in code: Roblox-style 'In this town' shorts, cartoon 3D shorts, word-synced captions and Minecraft shorts. three.js + Remotion, no AI video generator.",
+     "url": "https://github.com/playlikemen/roblox-reels-skill",
+     "homepage": "https://playlikemen.github.io/roblox-reels-skill/",
+     "repo": "playlikemen/roblox-reels-skill",
+     "language": "TypeScript",
+     "license": "MIT",
+     "stars": 152,
+     "createdAt": "2026-11-26T03:52:08Z",
+     "foundAt": "2027-01-01T15:48:46.963Z",
+     "source": "github"
+    },
+    {
+     "key": "repo:zhouxing-ai/zhouxing-ppt-skill",
+     "type": "skill",
+     "id": "zhouxing-ai/zhouxing-ppt-skill",
+     "name": "Zhouxing Ppt Skill",
+     "owner": "ZhouXing-AI",
+     "avatar": "https://avatars.githubusercontent.com/u/59007009?v=4",
+     "description": "Six presentation themes for AI agents: editable, offline HTML decks in English and Chinese, with PDF download, and PPTX in three themes.",
+     "url": "https://github.com/ZhouXing-AI/zhouxing-ppt-skill",
+     "homepage": null,
+     "repo": "ZhouXing-AI/zhouxing-ppt-skill",
+     "language": "HTML",
+     "license": "MIT",
+     "stars": 73,
+     "createdAt": "2026-12-08T17:58:39Z",
+     "foundAt": "2027-01-01T15:48:46.963Z",
      "source": "github"
     },
     {
