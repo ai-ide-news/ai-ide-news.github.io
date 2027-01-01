@@ -1,5 +1,5 @@
 {
- "updatedAt": "2027-01-01T17:31:17.039Z",
+ "updatedAt": "2027-01-01T23:31:55.466Z",
  "days": [
   {
    "date": "2027-01-01",
@@ -38,6 +38,24 @@
      "stars": 152,
      "createdAt": "2026-11-26T03:52:08Z",
      "foundAt": "2027-01-01T15:48:46.963Z",
+     "source": "github"
+    },
+    {
+     "key": "repo:ccoalm/ccl-skills",
+     "type": "skill",
+     "id": "ccoalm/ccl-skills",
+     "name": "Ccl Skills",
+     "owner": "ccoalm",
+     "avatar": "https://avatars.githubusercontent.com/u/28621186?v=4",
+     "description": "Routed delivery system for coding agents: 33 skills covering requirement to release, for Claude Code, Codex, and OpenCode",
+     "url": "https://github.com/ccoalm/ccl-skills",
+     "homepage": "https://www.npmjs.com/package/@ccoalm/ccl-skills",
+     "repo": "ccoalm/ccl-skills",
+     "language": "Python",
+     "license": "Apache-2.0",
+     "stars": 113,
+     "createdAt": "2026-08-12T02:32:29Z",
+     "foundAt": "2027-01-01T23:31:55.466Z",
      "source": "github"
     },
     {
